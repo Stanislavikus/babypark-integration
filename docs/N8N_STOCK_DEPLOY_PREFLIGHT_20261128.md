@@ -1,6 +1,6 @@
 # BabyPark n8n 2.49.8 — STOCK-DEPLOY preflight record
 
-**Status:** prepared for owner review; exact STOCK-DEPLOY GO is absent. No production write has occurred. This is a preflight record, not installation acceptance.
+**Status:** HISTORICAL PRE-GO / PRE-INSTALL. At the time of this preflight, the exact STOCK-DEPLOY GO was absent and no production write had occurred. The later installation PASS is recorded in `docs/CURRENT_STATE.md` and the server deployment report. All measurements below remain the original pre-install observations; they are not current telemetry or installation acceptance.
 
 ## Target and approved stock package
 
@@ -35,6 +35,6 @@ Proposed paths (not created): `/opt/babypark-n8n`, `/var/lib/babypark-n8n/{user,
 
 ## Required owner decision
 
-`STOCK-DEPLOY GO — n8n 2.49.8 + independent PostgreSQL 16.16 on chatwoot-fra1-01`: **ABSENT**.
+At the time this preflight was captured, `STOCK-DEPLOY GO — n8n 2.49.8 + independent PostgreSQL 16.16 on chatwoot-fra1-01` was **ABSENT**.
 
-The package is a draft and is not merged. STOCK-DEPLOY GO and merge GO remain distinct gates under the current Agreement.
+At the time of this preflight, the package was a draft and was not merged. STOCK-DEPLOY GO and merge GO were distinct gates under the Agreement then in force.

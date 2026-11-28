@@ -1,9 +1,28 @@
 # BabyPark n8n 2.49.8 — isolated release and recovery runbook
 
-Status: RUNBOOK — STOCK-DEPLOY GO is recorded; completion remains STOP until the reviewed loopback correction is released and accepted.
+Status: RUNBOOK — the 2026-11-28 installation on `chatwoot-fra1-01` is PASS following the owner's case-specific acceptance below. The general same-L2 rule for future installations is unchanged.
 Applies to: one isolated, loopback-only official n8n 2.49.8 service with an independent official PostgreSQL 16.16 service on `chatwoot-fra1-01`.
 Supersedes: prior SQLite backup/restore directions only; `docs/N8N_SQLITE_BUSY_TIMEOUT_COMPATIBILITY_20261128.md` remains historical evidence.
 Owner: BabyPark.
+
+## Case-specific owner acceptance — 2026-11-28 installation
+
+The original same-L2 peer TCP probe for this installation timed out. Its
+result remains **UNVERIFIED** and is not relabeled PASS. The owner accepted the
+already verified loopback-only listener, absence of Docker-published ports,
+single internal Docker network, and prior health/resource/backup evidence as
+equivalent evidence to close the same-L2 gate for this specific installation
+on `chatwoot-fra1-01`. Under that acceptance the service was resumed, its
+loopback HTTP check and Chatwoot/Viber health checks passed, both workflows
+remain OFF, and normal boot start was enabled. The complete evidence is in
+`/var/backups/babypark-integration/operations/customizations/integrations/n8n/DEPLOYMENT_STATUS_20261128_FINAL.md`.
+
+This is a record of the owner's decision for this completed installation; it
+does not amend the runbook gate for a future installation. For every future
+target, the same-L2 check below still requires an explicit connection refusal
+for PASS. A timeout, unreachable route, invalid address, missing peer, or
+other inconclusive result remains UNVERIFIED and requires leaving that new
+installation stopped.
 
 ## Release boundary
 

@@ -7,11 +7,38 @@ Last updated: 2026-11-28
 Owner: BabyPark
 Source of truth for operational facts: production runtime + verified repository evidence.
 
-## 2026-11-28 — Draft PR #174 stock-vendor governance amendment (NOT MERGED)
+## 2026-11-28 — n8n stock installation complete (PRs #174–#176 merged)
 
-This is the current campaign-boundary snapshot. It is not normative policy and it
-does not authorize a merge, a production write, or a change to Draft PR #173,
-Chatwoot, or Viber.
+PRs #174, #175 and #176 are merged. The canonical main basis is
+`b25d8068877104affe57886d115bbcfcde9b98de` (tree
+`23e296d16bc9554ab8780d394b2a56d629564fa9`).
+
+Official n8n 2.49.8 and independent PostgreSQL 16.16 are installed on
+`chatwoot-fra1-01`; the installation is **PASS**, and
+`babypark-n8n.service` is active and enabled for boot. n8n returned HTTP 200
+on `127.0.0.1:5678`, its only listener; neither container publishes a host
+port, and PostgreSQL is healthy on the single internal Docker network.
+The two imported workflows remain OFF (`active=false`): the 22-node
+`bpAiSellerChatwootHandoffShadowNov23` and 6-node
+`bpAiSilenceWatchdogNov23`. Backup/restore and encryption-key recovery passed.
+
+Chatwoot 4.20.1 and Viber remained active and returned HTTP 200 health checks
+after the authorized n8n resume. Resource use stayed within the accepted
+limits. The original same-L2 peer probe timed out; its result remains
+**UNVERIFIED**, not PASS. The owner accepted the verified loopback-only
+listener, absence of published ports, and internal-network evidence as
+sufficient for this specific installation. This does not change the
+same-L2 requirement for future installations. No real customer credentials
+or messages were used, and no AI workflow was activated.
+
+Detailed evidence and rollback are recorded in the server handbook at
+`/var/backups/babypark-integration/operations/customizations/integrations/n8n/DEPLOYMENT_STATUS_20261128_FINAL.md`.
+
+## Historical snapshot — Draft PR #174 stock-vendor governance amendment (before merge)
+
+This section records the campaign boundary before the later owner approval and
+merges. It is not normative policy and does not authorize a merge, a production
+write, or a change to Draft PR #173, Chatwoot, or Viber.
 
 The campaign is one docs change on branch
 `docs/stock-vendor-production-first-20261128`, based on canonical main
