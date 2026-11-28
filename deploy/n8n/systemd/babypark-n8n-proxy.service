@@ -1,0 +1,15 @@
+[Unit]
+Description=Loopback n8n editor socket proxy
+BindsTo=babypark-n8n.service
+PartOf=babypark-n8n.service
+After=babypark-n8n.service babypark-n8n-proxy.socket
+Requires=babypark-n8n-proxy.socket
+
+[Service]
+Type=notify
+DynamicUser=yes
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd 172.18.0.3:5678
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true

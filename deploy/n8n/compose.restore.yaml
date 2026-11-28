@@ -1,5 +1,8 @@
 services:
   postgres:
+    networks: !override
+      n8n_private:
+        ipv4_address: 172.19.0.2
     volumes: !override
       - type: bind
         source: /var/lib/babypark-n8n/restore-test/postgres
@@ -8,11 +11,9 @@ services:
           create_host_path: false
 
   n8n:
-    ports: !override
-      - target: 5678
-        published: "5679"
-        host_ip: 127.0.0.1
-        protocol: tcp
+    networks: !override
+      n8n_private:
+        ipv4_address: 172.19.0.3
     environment:
       N8N_STORAGE_PATH: /vol/restore-test/storage
       N8N_EVENTBUS_LOGWRITER_LOGFULLPATH: /vol/restore-test/events/n8nEventLog.log
@@ -27,3 +28,11 @@ services:
         target: /vol
         bind:
           create_host_path: false
+
+networks: !override
+  n8n_private:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.19.0.0/16
+          gateway: 172.19.0.1

@@ -1,0 +1,10 @@
+[Unit]
+Description=Loopback-only n8n editor socket
+BindsTo=babypark-n8n.service
+PartOf=babypark-n8n.service
+After=babypark-n8n.service
+
+[Socket]
+ListenStream=127.0.0.1:5678
+Accept=no
+Service=babypark-n8n-proxy.service

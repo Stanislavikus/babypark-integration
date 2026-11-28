@@ -4,6 +4,7 @@ Requires=docker.service run-babypark\x2dn8n\x2druntime.mount
 After=docker.service run-babypark\x2dn8n\x2druntime.mount
 BindsTo=run-babypark\x2dn8n\x2druntime.mount
 Wants=network-online.target
+Wants=babypark-n8n-proxy.socket
 After=network-online.target
 
 [Service]

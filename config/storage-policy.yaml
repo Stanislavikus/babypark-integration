@@ -848,7 +848,7 @@
       "scope": "directory",
       "location": "/opt/babypark-n8n",
       "owner": "root:root",
-      "purpose": "Non-secret official Compose release files and example environment for the isolated n8n service.",
+      "purpose": "Non-secret official Compose release files and example environment for the isolated n8n service, including fixed internal IPAM and port-free restore topology.",
       "state_class": "rebuildable",
       "thresholds": {
         "metric": "bytes_total",
@@ -880,14 +880,14 @@
       "host_role": "integration",
       "status": "PLANNED",
       "scope": "files",
-      "location": "/etc/systemd/system/babypark-n8n.service and /etc/systemd/system/run-babypark\\x2dn8n\\x2druntime.mount",
+      "location": "/etc/systemd/system/babypark-n8n.service, /etc/systemd/system/babypark-n8n-proxy.socket, /etc/systemd/system/babypark-n8n-proxy.service and /etc/systemd/system/run-babypark\\x2dn8n\\x2druntime.mount",
       "owner": "root:root",
-      "purpose": "n8n-only service lifecycle and explicit no-swap tmpfs mount dependency.",
+      "purpose": "n8n-only service lifecycle, loopback-only socket proxy to its fixed internal address, and explicit no-swap tmpfs mount dependency.",
       "state_class": "rebuildable",
       "thresholds": {
         "metric": "bytes_total",
-        "basis": "two small systemd unit files",
-        "expected": 8192,
+        "basis": "four small systemd unit files",
+        "expected": 16384,
         "warning": 32768,
         "critical": 131072
       },
@@ -901,7 +901,7 @@
         "dry_run_required": true,
         "delete_guard": "Never remove the active service or mount gate while n8n is running."
       },
-      "recovery": "Restore the reviewed unit files from Git, verify with systemd-analyze, and reload systemd while preserving Chatwoot/Viber units.",
+      "recovery": "Restore the reviewed unit files from Git, verify with systemd-analyze, and reload systemd while preserving Chatwoot/Viber units; proxy socket and service stop with babypark-n8n.service.",
       "backup": {
         "required": false,
         "off_host": false,
@@ -1174,7 +1174,7 @@
       "scope": "directory",
       "location": "/var/lib/babypark-n8n/restore-test/user",
       "owner": "1000:1000",
-      "purpose": "Disposable n8n application-state folder for the isolated PostgreSQL/key restore rehearsal on loopback port 5679.",
+      "purpose": "Disposable n8n application-state folder for the isolated PostgreSQL/key restore rehearsal; restore UI has no host port and is exercised through the official CLI.",
       "state_class": "transient",
       "thresholds": {
         "metric": "bytes_total",
