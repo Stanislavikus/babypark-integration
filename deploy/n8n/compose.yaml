@@ -5,7 +5,8 @@ services:
     image: postgres:16.16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
     init: true
     networks:
-      - n8n_private
+      n8n_private:
+        ipv4_address: 172.18.0.2
     environment:
       PGDATA: /var/lib/postgresql/data
       POSTGRES_DB: n8n
@@ -40,12 +41,8 @@ services:
       postgres:
         condition: service_healthy
     networks:
-      - n8n_private
-    ports:
-      - target: 5678
-        published: "5678"
-        host_ip: 127.0.0.1
-        protocol: tcp
+      n8n_private:
+        ipv4_address: 172.18.0.3
     volumes:
       - type: bind
         source: /var/lib/babypark-n8n/user
@@ -94,3 +91,7 @@ services:
 networks:
   n8n_private:
     internal: true
+    ipam:
+      config:
+        - subnet: 172.18.0.0/16
+          gateway: 172.18.0.1

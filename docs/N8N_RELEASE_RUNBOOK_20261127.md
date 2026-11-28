@@ -1,24 +1,30 @@
 # BabyPark n8n 2.49.8 — isolated release and recovery runbook
 
-Status: RUNBOOK — implementation candidate; no STOCK-DEPLOY GO is recorded.
+Status: RUNBOOK — STOCK-DEPLOY GO is recorded; completion remains STOP until the reviewed loopback correction is released and accepted.
 Applies to: one isolated, loopback-only official n8n 2.49.8 service with an independent official PostgreSQL 16.16 service on `chatwoot-fra1-01`.
 Supersedes: prior SQLite backup/restore directions only; `docs/N8N_SQLITE_BUSY_TIMEOUT_COMPATIBILITY_20261128.md` remains historical evidence.
 Owner: BabyPark.
 
 ## Release boundary
 
-- Use only `deploy/n8n/compose.yaml`, `deploy/n8n/compose.restore.yaml`, their official image digests, and the systemd mount/service units in `deploy/n8n/systemd/`. PostgreSQL is private to this n8n project; never use a Chatwoot database, cluster, volume or credential.
+- Use only `deploy/n8n/compose.yaml`, `deploy/n8n/compose.restore.yaml`, their official image digests, and the systemd units in `deploy/n8n/systemd/`. PostgreSQL is private to this n8n project; never use a Chatwoot database, cluster, volume or credential.
 - Keep workflow definitions inactive. Do not configure real credentials, Chatwoot endpoints, Viber, buyer messages, public webhook routing, reverse-proxy routing, or TLS publication.
 - The previous successful SQLite import of the 22-node `bpAiSellerChatwootHandoffShadowNov23` export (SHA-256 `7bcbb2b5dfb6a5e63209e4d163c42eeb04d95e6b513a159367ebe3cbeb963672`) and 6-node `bpAiSilenceWatchdogNov23` export (SHA-256 `18a1c9377236ed693420fc9f5f09351dab3e3f4fec80c06d2073866148c4cdec`) is complete and will not be repeated. Under the exact STOCK-DEPLOY GO above, only the required PostgreSQL compatibility check may import those exact files once into the new blank PostgreSQL database through the official n8n CLI. Verify IDs/node counts and `active=false`; never import DEV DB/history/credentials. After every restart and restore, confirm those same two workflows remain present and OFF. Missing/different exports, unknown workflows or active state stop acceptance.
 - The SQLite import is historical evidence only. It does not authorize a SQLite exception or define the selected backend; the only implementation backend is the independent PostgreSQL service above.
 - The existing 4-GiB host remains the selected target. Compose hard limits are n8n 1,200 MiB / 1 CPU and PostgreSQL 512 MiB / 0.5 CPU, with swap disabled for both; neither cap is a measured peak. After STOCK-DEPLOY GO, require actual per-container `memory.current`, `memory.peak`, `memory.events`, host RAM/PSI/swap/CPU/I/O, PostgreSQL health and Chatwoot TTFB through pull, migration, start, import, restart and restore. Stop only this Compose project if the approved reserve or Chatwoot/Viber health fails.
 - Do not install Docker, create host paths, or enable these units until the exact `STOCK-DEPLOY GO — n8n 2.49.8 + independent PostgreSQL 16.16 on chatwoot-fra1-01` is recorded. Installation must not restart or edit Chatwoot or Viber.
 
+## Loopback correction and fixed bridge addresses
+
+The first approved startup reached n8n through its Docker bridge IP but had no host listener at `127.0.0.1:5678`: Docker retained the requested binding in `HostConfig`, while runtime `NetworkSettings.Ports` had no published mapping. Moby's documented behavior is that Docker port publication depends on the container's default-gateway network; a container attached only to an `internal` network has no default gateway and therefore does not receive the host publication. Keep the one internal network and remove all Docker port mappings. Ubuntu's stock `/usr/lib/systemd/systemd-socket-proxyd` receives only a systemd socket bound to `127.0.0.1:5678` and forwards to n8n's fixed address `172.18.0.3:5678` on the host-reachable internal bridge. The restore-only Compose project uses its own internal `172.19.0.0/16` bridge and does not publish a host port.
+
+Before applying the fixed address plan on a host, inspect every Docker network IPAM subnet, the host IPv4 routes, and the existing n8n network endpoints. The approved target-host precheck recorded one n8n bridge at `172.18.0.0/16` with gateway `172.18.0.1`, current PostgreSQL/n8n addresses `.2`/`.3`, and no conflicting host route; the restore subnet `172.19.0.0/16` was unused. Stop if the observed subnets, gateway, endpoints, or routes differ. Compose assigns PostgreSQL `172.18.0.2` and n8n `172.18.0.3` in production, and `172.19.0.2`/`.3` in the isolated restore project. Do not pick a replacement subnet or IP without repeating that exact conflict check.
+
 ## Install the files and key
 
-After the exact STOCK-DEPLOY GO above and successful Chatwoot/Viber backup and host baseline checks, install the Docker Engine and Compose plugin only through Docker's official repository/packages. Record exact package versions and compare firewall/routing state before and after installation. Do not change daemon-wide firewall settings. Because Docker Engine releases before `28.0.0` can expose ports published to localhost to peers on the same L2 segment, fail closed unless the server Engine is at least `28.0.0`; this is a minimum for the approved loopback-only publication, not a request to upgrade Docker during this campaign.
+After the exact STOCK-DEPLOY GO above and successful Chatwoot/Viber backup and host baseline checks, install the Docker Engine and Compose plugin only through Docker's official repository/packages. Record exact package versions and compare firewall/routing state before and after installation. Do not change daemon-wide firewall settings. The UI listener is a systemd socket bound explicitly to `127.0.0.1`; do not publish n8n through Docker. A same-L2 peer probe remains a required negative reachability check.
 
-Before creating host paths or starting any container, verify the Docker **server** version. Malformed, suffixed, or older versions fail closed:
+Before creating host paths or starting any container, record the Docker **server** version and verify it parses as an exact numeric release. Keep Compose at the tested minimum `5.8.1` because the restore overlay uses the standard `!override` merge tag:
 
 ```sh
 set -euo pipefail
@@ -29,10 +35,10 @@ import re
 import sys
 
 match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", sys.argv[1])
-if not match or tuple(map(int, match.groups())) < (28, 0, 0):
-    raise SystemExit("Docker Engine server must be an unsuffixed version >= 28.0.0")
+if not match:
+    raise SystemExit("Docker Engine server version must be an unsuffixed numeric release")
 PY
-printf 'Docker Engine server version gate: PASS (%s)\n' "$engine_version"
+printf 'Docker Engine server version: %s\n' "$engine_version"
 compose_version=$(/usr/bin/docker --host=unix:///var/run/docker.sock compose version --short)
 python3 - "$compose_version" <<'PY'
 import re
@@ -194,7 +200,7 @@ test "$(stat -c '%U:%G:%a' "$key_file")" = root:root:600
 
 The service rejects either missing/malformed secret and rejects equal values. Compose receives both through systemd's root-only environment file. The Docker data root and daemon socket are part of the key security boundary; complete the host access checks above before creating or starting the container.
 
-Install `babypark-n8n.service` and the exactly named escaped mount unit from `deploy/n8n/systemd/` under `/etc/systemd/system/`, then run `systemctl daemon-reload`. The service has an explicit dependency on `run-babypark\x2dn8n\x2druntime.mount`, verifies that the exact mount point is tmpfs with `noswap`, and binds the mount lifecycle to the service. Each start also requires `/etc/babypark-n8n` to remain `root:root` mode `0700` and `n8n.env` to remain `root:root` mode `0600`, before validating the key. The mount unit has PartOf=babypark-n8n.service, which propagates service stop/restart to the mount; normal service stop clears execution/event data from tmpfs. After the mount, permission and key checks pass, its `ExecStartPre` creates the primary `/run/babypark-n8n-runtime/storage` and `/run/babypark-n8n-runtime/events` directories as UID/GID 1000 mode `0700`; this runs on every service start and never creates directories outside the verified mount. If any check fails or the host kernel/systemd rejects `noswap`, the service must remain stopped; do not replace it with a swap-capable container tmpfs.
+Install `babypark-n8n.service`, `babypark-n8n-proxy.socket`, `babypark-n8n-proxy.service`, and the exactly named escaped mount unit from `deploy/n8n/systemd/` under `/etc/systemd/system/`, then run `systemctl daemon-reload`. Enable only `babypark-n8n.service`; it pulls in the loopback socket, while the socket and proxy service are bound to the n8n service lifecycle and stop with it. Do not independently enable the proxy socket. The service has an explicit dependency on `run-babypark\x2dn8n\x2druntime.mount`, verifies that the exact mount point is tmpfs with `noswap`, and binds the mount lifecycle to the service. Each start also requires `/etc/babypark-n8n` to remain `root:root` mode `0700` and `n8n.env` to remain `root:root` mode `0600`, before validating the key. The mount unit has PartOf=babypark-n8n.service, which propagates service stop/restart to the mount; normal service stop clears execution/event data from tmpfs. After the mount, permission and key checks pass, its `ExecStartPre` creates the primary `/run/babypark-n8n-runtime/storage` and `/run/babypark-n8n-runtime/events` directories as UID/GID 1000 mode `0700`; this runs on every service start and never creates directories outside the verified mount. If any check fails or the host kernel/systemd rejects `noswap`, the service must remain stopped; do not replace it with a swap-capable container tmpfs.
 
 Before enablement, render the Compose configuration and print only approved non-secret fields; omit the environment map because it contains both secrets. Verify the official n8n and PostgreSQL digests, loopback-only UI, independent durable paths, unpublished database port, internal bridge, hard resource caps and disabled container swap:
 
@@ -202,26 +208,75 @@ Before enablement, render the Compose configuration and print only approved non-
 set -euo pipefail
 unset DOCKER_CONTEXT DOCKER_HOST
 /usr/bin/docker --host=unix:///var/run/docker.sock compose --env-file /etc/babypark-n8n/n8n.env --project-directory /opt/babypark-n8n -f /opt/babypark-n8n/compose.yaml config --format json \
-  | python3 -c 'import json,sys; c=json.load(sys.stdin); n=c["services"]["n8n"]; p=c["services"]["postgres"]; networks=n.get("networks",{}); assert len(networks)==1; name=next(iter(networks)); assert c["networks"][name]["internal"] is True; assert n["environment"]["DB_TYPE"]=="postgresdb" and n["environment"]["DB_POSTGRESDB_HOST"]=="postgres"; assert not p.get("ports"); assert n["mem_limit"]=="1200m" and n["memswap_limit"]=="1200m"; assert p["mem_limit"]=="512m" and p["memswap_limit"]=="512m"; print("n8n image:",n["image"]); print("PostgreSQL image:",p["image"]); [print("port:",x.get("host_ip"),x.get("published"),"->",x.get("target"),x.get("protocol")) for x in n.get("ports",[])]; [print("bind:",v.get("source"),"->",v.get("target")) for s in (n,p) for v in s.get("volumes",[]) if v.get("type")=="bind"]; print("network count:",len(networks),"internal:",c["networks"][name]["internal"]); print("memory caps: n8n",n["mem_limit"],"PostgreSQL",p["mem_limit"])'
+  | python3 -c 'import json,sys; c=json.load(sys.stdin); n=c["services"]["n8n"]; p=c["services"]["postgres"]; networks=n.get("networks",{}); assert len(networks)==1 and len(p.get("networks",{}))==1; name=next(iter(networks)); assert p["networks"].get(name,{}).get("ipv4_address")=="172.18.0.2" and n["networks"][name].get("ipv4_address")=="172.18.0.3"; assert c["networks"][name]["internal"] is True; ipam=c["networks"][name]["ipam"]["config"][0]; assert ipam["subnet"]=="172.18.0.0/16" and ipam["gateway"]=="172.18.0.1"; assert n["environment"]["DB_TYPE"]=="postgresdb" and n["environment"]["DB_POSTGRESDB_HOST"]=="postgres"; assert not n.get("ports") and not p.get("ports"); assert int(n["mem_limit"])==1200*1024*1024 and int(n["memswap_limit"])==1200*1024*1024; assert int(p["mem_limit"])==512*1024*1024 and int(p["memswap_limit"])==512*1024*1024; print("n8n image:",n["image"]); print("PostgreSQL image:",p["image"]); [print("bind:",v.get("source"),"->",v.get("target")) for s in (n,p) for v in s.get("volumes",[]) if v.get("type")=="bind"]; print("network:",name,"internal:",c["networks"][name]["internal"],"subnet:",ipam["subnet"],"gateway:",ipam["gateway"]); print("fixed IPs: PostgreSQL 172.18.0.2; n8n 172.18.0.3; host port mappings: none"); print("memory caps (bytes): n8n",n["mem_limit"],"PostgreSQL",p["mem_limit"])'
 ```
 
-Require output to show the pinned n8n/PostgreSQL image digests, `127.0.0.1:5678`, `/var/lib/babypark-n8n/user -> /home/node/.n8n`, `/var/lib/babypark-n8n/postgres -> /var/lib/postgresql/data`, `/run/babypark-n8n-runtime -> /vol`, both hard memory caps and equal memory-swap caps, and exactly one service network marked `internal: true`; do not print rendered environment values. PostgreSQL has no published port. The restore overlay inherits the private bridge and overrides only the registered user/PGDATA restore paths, tmpfs paths and loopback UI port. Verify after start that each service has exactly one network attachment and `/usr/bin/docker --host=unix:///var/run/docker.sock network inspect` reports `Internal=true`; the editor answers only on `127.0.0.1:5678`. Verify the exact host `tmpfs,noswap` mount. Run the negative start test against only the new n8n units: stop the n8n service/runtime mount, temporarily mask `run-babypark\\x2dn8n\\x2druntime.mount`, and require the service to fail before a container appears. Unmask/reset only these n8n units. Before a positive start, jump to **Record resource peaks and Chatwoot latency**, complete its setup and explicit image-pull captures, then return here. Do not let the positive `systemctl start` implicitly pull an image before `before-image-pull` and `after-image-pull` have been recorded. Then perform one positive start; do not repeat the successful workflow import. Never test against Chatwoot, Viber or DEV n8n units.
+Require output to show the pinned n8n/PostgreSQL image digests, fixed production IPs, `/var/lib/babypark-n8n/user -> /home/node/.n8n`, `/var/lib/babypark-n8n/postgres -> /var/lib/postgresql/data`, `/run/babypark-n8n-runtime -> /vol`, both hard memory caps and equal memory-swap caps, exactly one service network marked `internal: true`, and no Compose port mappings; do not print rendered environment values. PostgreSQL has no published port, and n8n has no Docker port publication. The restore overlay uses a separate internal `172.19.0.0/16` network with fixed addresses and no host listener. Verify after start that each primary service has exactly one network attachment, the runtime addresses equal PostgreSQL `.2` and n8n `.3`, `/usr/bin/docker --host=unix:///var/run/docker.sock network inspect` reports `Internal=true`, and runtime port mappings contain no published host ports. Verify the systemd socket is listening exactly on `127.0.0.1:5678`, the proxy service forwards to `172.18.0.3:5678`, and the exact host `tmpfs,noswap` mount is active. Run the negative start test against only the new n8n units: stop the n8n service/runtime mount, temporarily mask `run-babypark\\x2dn8n\\x2druntime.mount`, and require the service to fail before a container appears. Unmask/reset only these n8n units. Before a positive start, jump to **Record resource peaks and Chatwoot latency**, complete its setup and explicit image-pull captures, then return here. Do not let the positive `systemctl start` implicitly pull an image before `before-image-pull` and `after-image-pull` have been recorded. Then perform one positive start; do not repeat the successful workflow import. Never test against Chatwoot, Viber or DEV n8n units.
 
 Immediately after the successful start, check the actual container attachment rather than relying on the rendered file alone. This inspects only the new n8n container/network and emits no credentials:
 
 ```sh
 set -euo pipefail
+set +x
+/usr/bin/systemctl is-active --quiet babypark-n8n.service
+/usr/bin/systemctl is-active --quiet babypark-n8n-proxy.socket
 container_id=$(/usr/bin/docker --host=unix:///var/run/docker.sock compose --env-file /etc/babypark-n8n/n8n.env --project-directory /opt/babypark-n8n -f /opt/babypark-n8n/compose.yaml ps --all --quiet n8n)
 test -n "$container_id"
 test "$(/usr/bin/docker --host=unix:///var/run/docker.sock inspect --format '{{len .NetworkSettings.Networks}}' "$container_id")" = 1
+test "$(/usr/bin/docker --host=unix:///var/run/docker.sock inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$container_id")" = 172.18.0.3
+n8n_ports=$(/usr/bin/docker --host=unix:///var/run/docker.sock inspect --format '{{json .NetworkSettings.Ports}}' "$container_id")
+printf '%s' "$n8n_ports" | python3 -c 'import json,sys; value=json.load(sys.stdin); assert value is None or all(not rows for rows in value.values())'
+postgres_id=$(/usr/bin/docker --host=unix:///var/run/docker.sock compose --env-file /etc/babypark-n8n/n8n.env --project-directory /opt/babypark-n8n -f /opt/babypark-n8n/compose.yaml ps --all --quiet postgres)
+test -n "$postgres_id"
+test "$(/usr/bin/docker --host=unix:///var/run/docker.sock inspect --format '{{len .NetworkSettings.Networks}}' "$postgres_id")" = 1
+test "$(/usr/bin/docker --host=unix:///var/run/docker.sock inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$postgres_id")" = 172.18.0.2
+postgres_ports=$(/usr/bin/docker --host=unix:///var/run/docker.sock inspect --format '{{json .NetworkSettings.Ports}}' "$postgres_id")
+printf '%s' "$postgres_ports" | python3 -c 'import json,sys; value=json.load(sys.stdin); assert value is None or all(not rows for rows in value.values())'
 network_id=$(/usr/bin/docker --host=unix:///var/run/docker.sock inspect --format '{{range .NetworkSettings.Networks}}{{.NetworkID}}{{end}}' "$container_id")
 test -n "$network_id"
 test "$(/usr/bin/docker --host=unix:///var/run/docker.sock network inspect --format '{{.Internal}}' "$network_id")" = true
 curl --fail --silent --show-error --max-time 5 --output /dev/null http://127.0.0.1:5678/
-printf '%s\n' 'n8n internal network and loopback editor checks: PASS'
+listener=$(ss -H -ltn 'sport = :5678')
+test "$(printf '%s\n' "$listener" | sed '/^$/d' | wc -l)" -eq 1
+test "$(printf '%s\n' "$listener" | awk 'NF {print $4}')" = 127.0.0.1:5678
+if printf '%s\n' "$listener" | grep -Eq '(^|[[:space:]])(0\.0\.0\.0|\[::\]|\*):5678([[:space:]]|$)'; then
+  printf '%s\n' 'STOP: n8n host listener is not loopback-only.' >&2
+  exit 1
+fi
+printf '%s\n' 'n8n fixed-address internal network, no port publication, loopback proxy and editor checks: PASS'
 ```
 
-If any assertion fails, stop only `babypark-n8n.service`. Do not add a second network, alter host firewall rules, or expose another host address to restore local UI access.
+If any assertion fails, stop only `babypark-n8n.service`. Do not add a second network, alter host firewall rules, publish a container port, or expose another host address to restore local UI access.
+
+Verify the unit's stop/restart coupling before workflow import. The first block must close the host socket and stop only the new Compose project while retaining its state and secret file; the second start must reuse the same fixed n8n address and restore loopback access. If any assertion fails, leave the service stopped and preserve evidence.
+
+```sh
+set -euo pipefail
+set +x
+state_root=/var/lib/babypark-n8n
+key_file=/etc/babypark-n8n/n8n.env
+test -d "$state_root/user" && test -d "$state_root/postgres" && test -f "$key_file"
+before_key_hash=$(sha256sum "$key_file" | cut -d ' ' -f 1)
+/usr/bin/systemctl stop babypark-n8n.service
+! /usr/bin/systemctl is-active --quiet babypark-n8n-proxy.socket
+! /usr/bin/systemctl is-active --quiet babypark-n8n-proxy.service
+test -z "$(ss -H -ltn 'sport = :5678')"
+if curl --fail --silent --show-error --max-time 3 --output /dev/null http://127.0.0.1:5678/; then
+  printf '%s\n' 'STOP: loopback editor remained reachable after n8n service stop.' >&2
+  exit 1
+fi
+test -d "$state_root/user" && test -d "$state_root/postgres" && test -f "$key_file"
+test "$(sha256sum "$key_file" | cut -d ' ' -f 1)" = "$before_key_hash"
+/usr/bin/systemctl start babypark-n8n.service
+/usr/bin/systemctl is-active --quiet babypark-n8n.service
+/usr/bin/systemctl is-active --quiet babypark-n8n-proxy.socket
+container_id=$(/usr/bin/docker --host=unix:///var/run/docker.sock compose --env-file "$key_file" --project-directory /opt/babypark-n8n -f /opt/babypark-n8n/compose.yaml ps --all --quiet n8n)
+test "$(/usr/bin/docker --host=unix:///var/run/docker.sock inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$container_id")" = 172.18.0.3
+curl --fail --silent --show-error --max-time 5 --output /dev/null http://127.0.0.1:5678/
+listener=$(ss -H -ltn 'sport = :5678')
+test "$(printf '%s\n' "$listener" | awk 'NF {print $4}')" = 127.0.0.1:5678
+printf '%s\n' 'n8n proxy lifecycle and fixed-address restart checks: PASS'
+```
 
 The internal bridge inspection is the primary no-egress control. Add a bounded negative connection test from inside n8n to reserved documentation-only IP ranges. Only an explicit no-route/unsupported-family result counts as PASS; a connection, refusal, timeout, or any other result is UNVERIFIED/STOP. This confirms the container cannot route to an external integration endpoint without contacting a real service:
 
@@ -442,7 +497,7 @@ Perform this only under the exact STOCK-DEPLOY GO above using synthetic state an
 1. Set `backup_dir` to one exact verified generation. Verify its checksum manifest, PostgreSQL dump listing and user-folder archive before interrupting the primary service. Require `/var/lib/babypark-n8n/restore-test` to be absent including as a symlink. Then confirm the primary service is active, stop `babypark-n8n.service` so its PostgreSQL and n8n containers stop and its bound runtime mount unmounts, and verify the unit is inactive. Never clear or reuse occupied restore state.
 2. Create `/var/lib/babypark-n8n/restore-test` root-owned mode `0700`; create `user` owned by UID/GID 1000 mode `0700`. Create `postgres` with the verified PostgreSQL image UID/GID and mode `0700`. Extract the complete user-folder archive with numeric ownership. The live paths remain untouched.
 3. Start only the restore PostgreSQL service with project name `babypark-n8n-restore`, both Compose files, the matching backup `n8n.env`, and `compose.restore.yaml`. It uses the separate registered `restore-test/postgres` path and no host database port. Wait for `pg_isready`, then restore the custom dump into its newly initialized empty `n8n` database using `pg_restore --exit-on-error --no-owner --username=n8n --dbname=n8n`. Verify PostgreSQL accepts a read-only connection and record schema/table counts without values.
-4. Start the restore n8n service on `127.0.0.1:5679`, after explicitly starting the registered restore tmpfs root and subdirectories. Verify only the two approved workflows exist, expected node counts match, and both are `active=false`. Use the official n8n CLI to export the single dummy credential decrypted only into `/run/babypark-n8n-runtime/restore-test/`, validate its known synthetic name/type/fixture in-memory without printing values, and immediately remove the plaintext file. A key mismatch, export error, wrong fixture or cleanup failure is STOP.
+4. Before creating the restore network, verify that all Docker IPAM subnets and host routes leave `172.19.0.0/16` unused. Stop if the range conflicts. The restore Compose overlay creates one separate `internal: true` bridge with PostgreSQL `172.19.0.2`, n8n `172.19.0.3`, and no host port mappings. Start the restore n8n service only after explicitly starting the registered restore tmpfs root and subdirectories; access the restore instance through `docker compose exec` and the official CLI, never through a host listener. Verify only the two approved workflows exist, expected node counts match, and both are `active=false`. Use the official n8n CLI to export the single dummy credential decrypted only into `/run/babypark-n8n-runtime/restore-test/`, validate its known synthetic name/type/fixture in-memory without printing values, and immediately remove the plaintext file. A key mismatch, export error, wrong fixture or cleanup failure is STOP.
 5. Record both image digests, PostgreSQL restore exit status, table/workflow/credential counts, matching environment-file checksum, dump/archive hashes, permissions and elapsed time. Stop and remove only the restore Compose project; never add `-v`. Remove only the isolated restore directories after recording checksums and confirming the live DB/backups are untouched. Restart `babypark-n8n.service`, verify PostgreSQL healthy, n8n running, the matching mount/key preflights passed, and the two approved workflows remain OFF. Capture the post-restore primary sample only after these checks. If cleanup, restart, health or workflow-state verification fails, stop only the n8n service, preserve the evidence, and do not accept the trial.
 
 Restore failure, PostgreSQL corruption/error, key mismatch, wrong workflow state, or inability to decrypt the synthetic credential blocks acceptance. Do not run both projects against one PGDATA or user directory. Retain the restore evidence without recording secret values.
@@ -584,3 +639,5 @@ This is the final installation step; do not run it earlier in the release proced
 - Docker Compose merge tags (`!override`): <https://docs.docker.com/reference/compose-file/merge/>
 - Docker Engine daemon access and root-equivalent Docker-group permissions: <https://docs.docker.com/engine/security/> and <https://docs.docker.com/engine/install/linux-postinstall/>
 - Docker Engine data root and containerd image store locations: <https://docs.docker.com/engine/daemon/>
+- Moby explanation of published ports for containers attached only to internal networks: <https://github.com/moby/moby/discussions/53256>
+- systemd socket proxy service and socket activation: <https://www.freedesktop.org/software/systemd/man/latest/systemd-socket-proxyd.html>
