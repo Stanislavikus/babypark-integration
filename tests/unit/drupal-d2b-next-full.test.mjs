@@ -204,6 +204,46 @@ test('new FULL rechecks freshness immediately before first seq0 and preserves si
   assert.equal(run.last_durably_acked_sequence, -1);
 });
 
+test('fresh FULL binds the final age gate and persisted seq0 start to one clock instant', async t => {
+  const f = fixture(); t.after(() => fs.rmSync(f.root, { recursive: true, force: true }));
+  const spool = verifySpool(f.spool, f.options);
+  const stateDir = path.join(f.root, 'age-marker-boundary');
+  const checkedStart = afterSnapshot(spool, 30 * 60 * 1000 - 1);
+  const laterMarker = afterSnapshot(spool, 30 * 60 * 1000 + 1);
+  const samples = [
+    afterSnapshot(spool), // sender lock
+    afterSnapshot(spool), // run-creation age gate
+    afterSnapshot(spool), // run created_at
+    checkedStart,          // final age gate and durable first-attempt instant
+    laterMarker,           // a separate marker read would cross the deadline
+    afterSnapshot(spool, 30 * 60 * 1000 + 2),
+  ];
+  let clockReads = 0;
+  let sends = 0;
+  const client = {
+    async state() { return { status: 200, body: currentFor(spool,
+      older(spool.manifest.snapshot_watermark)) }; },
+    async full(runId, seq) {
+      sends++;
+      assert.equal(seq, 0);
+      const run = readRunState(stateDir, spool);
+      assert.equal(run.first_seq0_attempt_started_at, checkedStart.toISOString());
+      throw Object.assign(new Error('stop after observing seq0 attempt intent'), {
+        code: 'SYNTHETIC_SEND_STOP',
+      });
+    },
+  };
+  await assert.rejects(sendSpool({
+    ...opts(f, stateDir, client, afterSnapshot(spool)),
+    now: () => samples[Math.min(clockReads++, samples.length - 1)],
+  }), error => error.code === 'SYNTHETIC_SEND_STOP');
+  assert.equal(sends, 1);
+  assert.equal(clockReads, 4, 'the attempt marker must not use a later clock read');
+  assert.equal(readRunState(stateDir, spool).first_seq0_attempt_started_at,
+    checkedStart.toISOString());
+  assert.ok(laterMarker.getTime() > checkedStart.getTime());
+});
+
 test('new FULL rejects regression, mixed watermark, absent base and wrong epoch without sending', async t => {
   const f = fixture(); t.after(() => fs.rmSync(f.root, { recursive: true, force: true }));
   const spool = verifySpool(f.spool, f.options);

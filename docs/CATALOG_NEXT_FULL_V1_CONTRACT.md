@@ -31,6 +31,8 @@ Admit only:
 
 The existing 30-minute maximum `snapshot_watermark → first seq0 attempt` (plus no future watermark) applies to **FRESH** new FULL. Enforce the time gate both at creation of the sender's durable run-state and immediately before the first seq0 network attempt; do not relax it for slow preflight, a wait between run creation and send or queued jobs.
 
+At the final first-attempt gate, capture one timestamp and use that exact instant both for the age check and the persisted `first_seq0_attempt_started_at`; do not obtain the durable attempt marker from a later clock read.
+
 An already attempted seq0 may resume **the same immutable signed run and exact bytes** after 30 minutes, following the existing D2b durable-state/receiver reconciliation rules; do not construct a different header/run or refresh its watermark. Unstarted stale new runs must remain blocked. SAME-snapshot historical replacement semantics do not gain a new age gate.
 
 Initial sender evaluation of `/state` and the receiver's seq0 state can race: the receiver's existing `base_generation_id`, source epoch and per-layer base watermark CAS remains authoritative. A moved receiver CURRENT fails closed, never silently publishes a stale run.
