@@ -61,7 +61,7 @@ test('replacement sender rebuilds exact CURRENT snapshot with signed base', asyn
   };
   const result=await sendSpool({
     spoolPath:f.spool,config,verification:f.options,client,replacement:true,
-    now:()=>new Date('2026-10-02T10:44:00.000Z'),sleep:async()=>{}
+    now:()=>new Date(Number(BigInt(spool.manifest.snapshot_watermark)/1000n)+31*60*1000),sleep:async()=>{}
   });
   assert.equal(result.status,'STATE_CONFIRMED');
   assert.deepEqual(sent.map(x=>[x.seq,x.final]),[[0,false],[1,false],[2,true]]);
