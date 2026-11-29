@@ -2,10 +2,26 @@
 
 Status: EVIDENCE — operational/current-state record; not normative contract authority.
 Applies to: repository-wide operational and campaign state tracking.
-Supersedes: `docs/CURRENT_STATE.md` at canonical main `a45a8644e05df2584a2b75f2a3b47446811ae984`.
-Last updated: 2026-11-28
+Supersedes: `docs/CURRENT_STATE.md` at campaign base `1b2545ac5189184b435a58f2e944fe83dafb99cc`, blob `757ce5ef9111643bcb07ad5ee7bafa8872c5f85d`.
+Last updated: 2026-11-29
 Owner: BabyPark
 Source of truth for operational facts: production runtime + verified repository evidence.
+
+## 2026-11-29 — Next-FULL V1 implementation review (Draft PR #179)
+
+PR #179 is a bounded HEAVY implementation campaign on the exact base
+`1b2545ac5189184b435a58f2e944fe83dafb99cc`. It extends the existing signed D2b
+sender to allow a later manual replacement FULL only when its verified snapshot
+watermark is strictly newer than all four CURRENT layer watermarks. The historical
+same-snapshot behavior, signed run bytes, receiver CAS, identity mapping and
+CURRENT/PREVIOUS recovery remain in use.
+
+This is a pre-final-gate campaign snapshot: at the time of this record, immutable
+final-tree verification and the two HEAVY review passes were pending. No production
+FULL, Drupal load test, deployment, merge, or AI workflow activation occurred.
+Image Phase 4 was still in progress on `server2181`; this campaign does not authorize
+production work. The next step is the pinned final verification and isolated HEAVY
+confirmation, followed by a separate owner merge decision.
 
 ## 2026-11-28 — n8n stock installation complete (PRs #174–#176 merged)
 

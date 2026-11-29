@@ -195,6 +195,87 @@ test('new FULL rejects regression, mixed watermark, absent base and wrong epoch 
   }
 });
 
+test('new FULL rejects malformed CURRENT authority before creating a run or sending', async t => {
+  const f = fixture(); t.after(() => fs.rmSync(f.root, { recursive: true, force: true }));
+  const spool = verifySpool(f.spool, f.options);
+  const base = currentFor(spool, older(spool.manifest.snapshot_watermark));
+  const cases = [
+    ['null-accepted-run', { accepted_run: null }],
+    ['missing-accepted-run-shape', { accepted_run: {} }],
+    ['invalid-run-id', { accepted_run: { ...base.accepted_run, run_id: '' } }],
+    ['invalid-digest', { accepted_run: { ...base.accepted_run, run_digest: 'not-a-digest' } }],
+    ['invalid-final-seq', { accepted_run: { ...base.accepted_run, final_seq: 0 } }],
+    ['invalid-time', { accepted_run: { ...base.accepted_run, accepted_at: 'not-a-time' } }],
+    ['invalid-identity-revision', { published_identity_revision: -1 }],
+    ['invalid-layer-flags', { layers: { ...base.layers, stock: {
+      ...base.layers.stock, need_full: 1,
+    } } }],
+    ['missing-layer-watermark', { layers: Object.fromEntries(LAYERS.map(layer => {
+      const value = { ...base.layers[layer] };
+      if (layer === 'stock') delete value.accepted_watermark;
+      return [layer, value];
+    })) }],
+  ];
+  for (const [name, changes] of cases) {
+    let sends = 0;
+    const client = {
+      async state() { return { status: 200, body: currentFor(
+        spool, older(spool.manifest.snapshot_watermark), changes) }; },
+      async full() { sends++; },
+    };
+    const stateDir = path.join(f.root, `malformed-accepted-run-${name}`);
+    await assert.rejects(
+      sendSpool(opts(f, stateDir, client, afterSnapshot(spool))),
+      e => e.code === 'D2B_CATALOG_STATE_INVALID', name,
+    );
+    assert.equal(sends, 0, name);
+    assert.equal(readRunState(stateDir, spool), null, name);
+  }
+});
+
+test('fresh FULL resume refuses moved, wrong-epoch or blocked CURRENT before another send', async t => {
+  const f = fixture(); t.after(() => fs.rmSync(f.root, { recursive: true, force: true }));
+  const spool = verifySpool(f.spool, f.options);
+  const original = currentFor(spool, older(spool.manifest.snapshot_watermark));
+  const cases = [
+    ['moved-generation', { current_generation: 'g_moved' }],
+    ['changed-epoch', { source_epoch: 'other_epoch' }],
+    ['blocked', { accepting_ingest: false, blockers: ['BACKUP_REQUIRED'] }],
+  ];
+  for (const [name, changes] of cases) {
+    const stateDir = path.join(f.root, `resume-${name}`);
+    const interrupted = {
+      async state() { return { status: 200, body: original }; },
+      async full() {
+        const error = new Error('synthetic response loss after first seq0 attempt');
+        error.code = 'D2B_NETWORK_RETRYABLE'; error.retryable = true;
+        throw error;
+      },
+    };
+    await assert.rejects(
+      sendSpool(opts(f, stateDir, interrupted, afterSnapshot(spool))),
+      e => e.code === 'D2B_RETRY_BUDGET_EXHAUSTED', name,
+    );
+    const frozen = readRunState(stateDir, spool);
+    assert.equal(frozen.first_seq0_attempt_started_at !== null, true, name);
+    const movedState = currentFor(spool, older(spool.manifest.snapshot_watermark), changes);
+    let sends = 0;
+    const resume = {
+      async state() { return { status: 200, body: movedState }; },
+      async full() { sends++; },
+    };
+    await assert.rejects(
+      sendSpool(opts(f, stateDir, resume,
+        afterSnapshot(spool, 60 * 60 * 1000))),
+      e => e.code === 'D2B_RESUME_STATE_CONFLICT', name,
+    );
+    assert.equal(sends, 0, name);
+    const after = readRunState(stateDir, spool);
+    assert.equal(after.run_id, frozen.run_id, name);
+    assert.equal(after.run_header_base64, frozen.run_header_base64, name);
+  }
+});
+
 test('watermark state-space samples classify all 4-layer permutations fail-closed (fast-check)', async t => {
   const f = fixture(); t.after(() => fs.rmSync(f.root, { recursive: true, force: true }));
   const spool = verifySpool(f.spool, f.options);

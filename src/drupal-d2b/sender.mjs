@@ -7,11 +7,37 @@ import { D2bError, fail } from './errors.mjs';
 import { compareDec20, parseRunHeader } from '../catalog/ingest/run-protocol.mjs';
 
 const LAYERS = ['taxonomy','content','commercial','stock'];
+const ID = /^[A-Za-z0-9_-]{1,64}$/;
+const HASH = /^[a-f0-9]{64}$/;
 const hash = body => crypto.createHash('sha256').update(body).digest('hex');
 const exactKeys = (obj, keys) => obj && typeof obj === 'object' && !Array.isArray(obj) && Object.keys(obj).sort().join() === [...keys].sort().join();
+function isIsoTimestamp(value) {
+  return typeof value === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(value) &&
+    Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value;
+}
 function validateStateEnvelope(value) {
   const keys = ['schema','state','accepting_ingest','blockers','current_generation','source_epoch','published_identity_revision','accepted_run','layers'];
-  if (!exactKeys(value, keys) || value.schema !== 'bp.catalog.state/1' || !['BOOTSTRAP','CURRENT'].includes(value.state) || typeof value.accepting_ingest !== 'boolean' || !Array.isArray(value.blockers) || !exactKeys(value.layers, LAYERS) || LAYERS.some(x => !exactKeys(value.layers[x], ['accepted_watermark','need_full','need_reconcile']))) fail('D2B_CATALOG_STATE_INVALID', 'Catalog /state response is invalid');
+  if (!exactKeys(value, keys) || value.schema !== 'bp.catalog.state/1' ||
+      !['BOOTSTRAP','CURRENT'].includes(value.state) ||
+      typeof value.accepting_ingest !== 'boolean' || !Array.isArray(value.blockers)) {
+    fail('D2B_CATALOG_STATE_INVALID', 'Catalog /state response is invalid');
+  }
+  if (!exactKeys(value.layers, LAYERS) || LAYERS.some(layer => {
+    const entry = value.layers[layer];
+    return !exactKeys(entry, ['accepted_watermark','need_full','need_reconcile']) ||
+      typeof entry.need_full !== 'boolean' || typeof entry.need_reconcile !== 'boolean';
+  })) {
+    fail('D2B_CATALOG_STATE_INVALID', 'Catalog /state layers are invalid');
+  }
+  if (value.state === 'CURRENT' &&
+      (!ID.test(value.current_generation || '') || !ID.test(value.source_epoch || '') ||
+       !Number.isSafeInteger(value.published_identity_revision) || value.published_identity_revision < 0 ||
+       !exactKeys(value.accepted_run, ['run_id','run_digest','final_seq','accepted_at']) ||
+       !ID.test(value.accepted_run.run_id || '') || !HASH.test(value.accepted_run.run_digest || '') ||
+       !Number.isSafeInteger(value.accepted_run.final_seq) || value.accepted_run.final_seq < 1 ||
+       !isIsoTimestamp(value.accepted_run.accepted_at))) {
+    fail('D2B_CATALOG_STATE_INVALID', 'Catalog CURRENT authority is invalid');
+  }
   return value;
 }
 function isBootstrap(state) { return state.state === 'BOOTSTRAP' && state.accepting_ingest === true && state.blockers.length === 0 && state.current_generation === null && state.accepted_run === null && state.source_epoch === null && state.published_identity_revision === null && LAYERS.every(x => state.layers[x].accepted_watermark === null); }

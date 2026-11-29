@@ -1,16 +1,20 @@
 # Next-FULL V1 traceability and pre-merge checkpoint
 
 Status: DRAFT implementation evidence; requirements and implementation here are **not merged**. Merge/production FULL/scheduler/AI activation all separately owner-gated.
+Applies to: PR #179 implementation traceability and its pre-merge verification evidence only.
+Supersedes: none; this is campaign evidence and does not replace any frozen catalog contract.
 Campaign base: `1b2545ac5189184b435a58f2e944fe83dafb99cc`, tree `115e92b19bcaf0267b88fa403247a7e7c181c707`; Agreement blob `d3df82513cfb014e16379377efe36771a91c6cd3`.
-Alternatives scan (frozen in PR #178): `fa0949bb6fc2d0f71ae91829487931e7be7c74abe3c32fc3ad783e263fb820ed` (exact `docs/CATALOG_REFRESH_NEXT_FULL_OPTIONS_20261129.md` at `3e98dd87a0933e658e13e251c1198305015a9f3d`).
-Risk: **HEAVY** — sender changes authority/freshness admission and depends on existing generation/replay CAS; no schema or new durable store.
+Alternatives scan (frozen in PR #178): `fa0949bb6fc2d0f71ae91829487931e7be7c74abe3c32fc3ad783e263fb820ed` (exact `docs/CATALOG_REFRESH_NEXT_FULL_OPTIONS_20261129.md` at PR #178 HEAD `2d17c2f4dc045c25adbfab8378cee3bd59b29fed`).
+RISK CLASSIFICATION: HEAVY
+
+HEAVY — sender changes authority/freshness admission and depends on existing generation/replay CAS; no schema or new durable store. This classification is bound to the frozen alternatives-scan SHA above.
 
 ## §6 requirement → path → focused test → fail-closed result → durable state → status
 
 | Requirement | Exact implementation / artifact path | Synthetic test / verification | Fail-closed behavior | Durable-state impact | Status |
 | --- | --- | --- | --- | --- | --- |
-| N1: only SAME or newer-all-four | `src/drupal-d2b/sender.mjs:classifyReplacementWatermark`; `docs/CATALOG_NEXT_FULL_V1_CONTRACT.md §2` | `tests/unit/drupal-d2b-next-full.test.mjs`: fresh-run, state-space; `drupal-d2b-replacement.test.mjs` | Deny any regressed, mixed equality/advance, null/noncanonical watermark | New sender RunState only for admitted mode; no schema change | DONE |
-| N2: exact base generation, layer watermarks, source epoch | `src/drupal-d2b/sender.mjs:replacementBaseFromCurrent/assertResumeState`; unchanged `src/catalog/ingest/run-protocol.mjs:validateAuthoritativeState` | Fresh-run header/CAS and source epoch/blocker tests; `catalog-ingest-run-protocol-e4.test.mjs` | Reject moved/unknown authority and receiver CAS mismatch | Frozen header binds CURRENT base; receiver ownership unchanged | DONE |
+| N1: only SAME or newer-all-four | `src/drupal-d2b/sender.mjs:classifyReplacementWatermark`; `docs/CATALOG_NEXT_FULL_V1_CONTRACT.md §2` | `tests/unit/drupal-d2b-next-full.test.mjs`: fresh-run, missing/null/noncanonical, state-space; `drupal-d2b-replacement.test.mjs` | Deny any regressed, mixed equality/advance, null/missing/noncanonical watermark | New sender RunState only for admitted mode; no schema change | DONE |
+| N2: exact base generation, layer watermarks, source epoch and valid accepted-run authority | `src/drupal-d2b/sender.mjs:validateStateEnvelope/replacementBaseFromCurrent/assertResumeState`; unchanged `src/catalog/ingest/run-protocol.mjs:validateAuthoritativeState` | Fresh-run header/CAS, malformed CURRENT/accepted-run, moved-generation/wrong-epoch/blocked-resume tests; `catalog-ingest-run-protocol-e4.test.mjs` | Reject malformed/moved/unknown authority and receiver CAS mismatch | Frozen header binds CURRENT base; receiver ownership unchanged | DONE |
 | N3: freshness <=30 min before creation AND first seq0, future denied | `src/drupal-d2b/sender.mjs:sendSpool/ageGate`; `docs/CATALOG_NEXT_FULL_V1_CONTRACT.md §3` | stale/future and clock-drift tests | No seq0 on stale/unstarted/future fresh snapshot | Stale created run, if any, remains SENDING with no first attempt or ACK | DONE |
 | N4: same snapshot and bootstrap semantics unchanged | `src/drupal-d2b/sender.mjs:replacementBaseFromCurrent/ageGate`; unchanged sender bootstrap | `drupal-d2b-replacement.test.mjs`; `drupal-d2b.test.mjs` | Bootstrap on CURRENT denied, same accepted snapshot retains old semantics | Existing same-snapshot run-state semantics retained | DONE |
 | N5: signed exact retry, lost final ACK and aged resumed run | `src/drupal-d2b/sender.mjs:assertResumeState/sendSpool`; `src/drupal-d2b/run-state.mjs` unchanged | synthetic lost-final-response test; existing D2b sender / replay suites | Same immutable run, no new header/run; if receiver state disagrees, stop | Existing durable state and receiver replay unchanged | DONE |

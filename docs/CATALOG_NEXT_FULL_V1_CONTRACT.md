@@ -1,10 +1,12 @@
 # Catalog next-FULL V1 — frozen-boundary extension (proposed)
 
 Status: **PROPOSED — normative only if this Draft implementation campaign merges to canonical main**.
+Applies to: the PR #179 sender extension for one later manual replacement FULL, after merge; it does not authorize production execution.
+Supersedes: none; supplements the existing D2b first-FULL, identity and recovery contracts for the bounded newer-snapshot case.
 Scope: one new, later manual FULL from deployed D2a Drupal 7/Ubercart producer / signed D2b sender to an existing accepted CatalogService CURRENT generation. This does not supersede the D2b first-FULL/identity/recovery contracts and grants no production execution, scheduler, code merge, or customer-facing AI activation.
 Repository: only `Stanislavikus/babypark-integration`.
 Base: `1b2545ac5189184b435a58f2e944fe83dafb99cc`, tree `115e92b19bcaf0267b88fa403247a7e7c181c707`, Agreement blob `d3df82513cfb014e16379377efe36771a91c6cd3`.
-Implementation-options scan: PR #178 file `docs/CATALOG_REFRESH_NEXT_FULL_OPTIONS_20261129.md` at commit `3e98dd87a0933e658e13e251c1198305015a9f3d`, SHA-256 `fa0949bb6fc2d0f71ae91829487931e7be7c74abe3c32fc3ad783e263fb820ed`.
+Implementation-options scan: PR #178 HEAD `2d17c2f4dc045c25adbfab8378cee3bd59b29fed`, file `docs/CATALOG_REFRESH_NEXT_FULL_OPTIONS_20261129.md`, SHA-256 `fa0949bb6fc2d0f71ae91829487931e7be7c74abe3c32fc3ad783e263fb820ed`.
 
 ## 1. Preserved authority and non-goals
 
@@ -20,7 +22,7 @@ Define `W` = the verified spool/3 `snapshot_watermark`, a canonical DEC20 intege
 
 Admit only:
 - **SAME**: `W == B[layer]` for all four layers; historical same-snapshot replacement continues unchanged.
-- **FRESH**: `W > B[layer]` for every layer; only this is a new snapshot refresh. Require healthy CURRENT, `accepting_ingest=true`, no blockers, source epoch equality, non-null accepted run, canonical layer/base/output watermarks.
+- **FRESH**: `W > B[layer]` for every layer; only this is a new snapshot refresh. Require healthy CURRENT, `accepting_ingest=true`, no blockers, source epoch equality, valid CURRENT metadata and a non-null `accepted_run` matching the `/state` schema, and canonical layer/base/output watermarks.
 - **DENY**: any `W < B[layer]` (regression), any mixture of equality and advancement (partial advance), malformed/unknown/missing base or output, source epoch mismatch, moved/blocked CURRENT, non-matching accepted run, incorrect KID/release/signed config or an unexpected state. Fail closed before attempting a new seq0 when knowable, otherwise receiver rejects on existing signed CAS; never reset/replay an old generation to make mismatches fit.
 
 `W` and base watermarks MUST use DEC20 string comparisons, never IEEE-754 `Number` coercion. The new FULL's four-layer base watermark set can legitimately differ before refresh, but all four must be **strictly less than W** to publish one new complete snapshot.
