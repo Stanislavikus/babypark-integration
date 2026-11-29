@@ -434,6 +434,9 @@ test('ACKED retry with BACKUP_REQUIRED stays unconfirmed until recovery coverage
     current = { ...current, accepting_ingest, blockers };
     await assert.rejects(sendSpool(args), error => error.code === 'D2B_CATALOG_STATE_INVALID', label);
     assert.equal(readRunState(stateDir, spool).transport_state, 'ACKED', label);
+    assert.throws(() => validateRunState({ ...acked, transport_state: 'STATE_CONFIRMED',
+      post_ack_state: { ...current, accepting_ingest, blockers } }, spool),
+    error => error.code === 'D2B_RUN_STATE_INVALID', `${label} persisted state`);
   }
   for (const blockers of [['INGEST_DISABLED'], ['CAPACITY_BLOCKED']]) {
     const allowedBlockedState = { ...currentFor(spool, older(spool.manifest.snapshot_watermark)),
