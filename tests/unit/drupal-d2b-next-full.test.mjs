@@ -119,6 +119,44 @@ test('new FULL advances all four watermarks, binds old base, publishes new state
     afterSnapshot(spool, 24 * 60 * 60 * 1000)));
   assert.equal(replay.status, 'STATE_CONFIRMED');
   assert.equal(sent.length, 3, 'exact accepted run does not resend any request');
+
+  const confirmed = readRunState(stateDir, spool);
+  const unchangedSendCount = sent.length;
+  const changedCurrent = [
+    ['moved generation', { current_generation: 'g_moved' }, 'D2B_POST_ACK_STATE_MISMATCH'],
+    ['changed source epoch', { source_epoch: 'other_epoch' }, 'D2B_POST_ACK_STATE_MISMATCH'],
+    ['changed layer watermark', { layers: { ...current.layers, stock: {
+      ...current.layers.stock, accepted_watermark: older(spool.manifest.snapshot_watermark).stock,
+    } } }, 'D2B_POST_ACK_STATE_MISMATCH'],
+    ['layer still needs full', { layers: { ...current.layers, stock: {
+      ...current.layers.stock, need_full: true,
+    } } }, 'D2B_POST_ACK_STATE_MISMATCH'],
+    ['layer needs reconcile', { layers: { ...current.layers, stock: {
+      ...current.layers.stock, need_reconcile: true,
+    } } }, 'D2B_POST_ACK_STATE_MISMATCH'],
+    ['recovery coverage lost', { accepting_ingest: false, blockers: ['BACKUP_REQUIRED'] },
+      'D2B_POST_ACK_RECOVERY_REQUIRED'],
+  ];
+  for (const [label, patch, code] of changedCurrent) {
+    current = { ...current, ...patch };
+    await assert.rejects(sendSpool(opts(f, stateDir, client, afterSnapshot(spool))),
+      error => error.code === code, label);
+    assert.equal(readRunState(stateDir, spool).transport_state, 'STATE_CONFIRMED', label);
+    assert.equal(sent.length, unchangedSendCount, `${label} must not resend content`);
+    current = {
+      ...current, current_generation: 'g_after', source_epoch: spool.manifest.source_epoch,
+      accepting_ingest: true, blockers: [],
+      layers: Object.fromEntries(LAYERS.map(layer => [layer, {
+        accepted_watermark: spool.manifest.snapshot_watermark,
+        need_full: false, need_reconcile: false,
+      }])),
+    };
+  }
+  assert.equal(confirmed.transport_state, 'STATE_CONFIRMED');
+  const incompletePersisted = structuredClone(confirmed);
+  incompletePersisted.post_ack_state.layers.stock.need_reconcile = true;
+  assert.throws(() => validateRunState(incompletePersisted, spool),
+    error => error.code === 'D2B_RUN_STATE_INVALID');
 });
 
 test('new FULL refuses stale/future snapshots BEFORE any first seq0 network send', async t => {

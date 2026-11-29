@@ -171,7 +171,7 @@ test('SIGKILL after building commit allows exactly one data write after restart'
   const child = spawn(process.execPath, [
     new URL('../fixtures/catalog-full-apply-crash-worker.mjs', import.meta.url).pathname,
     f.root, JSON.stringify(chunk), body.toString('base64'), f.owner.claimToken,
-  ], { stdio: ['ignore', 'pipe', 'pipe'] });
+  ], { stdio: ['pipe', 'pipe', 'pipe'] });
   let stderr = '';
   child.stderr.setEncoding('utf8');
   child.stderr.on('data', value => { stderr += value; });

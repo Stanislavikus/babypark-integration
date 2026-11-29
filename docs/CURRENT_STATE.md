@@ -36,6 +36,14 @@ Because the scan digest changed, the earlier owner `integrate` authorization mus
 rebound before merge. Final tests and both HEAVY reviews must use the same corrected
 HEAD/TREE/BASE and manifest; this record alone does not claim those checks passed.
 
+Final-tree inventory subsequently identified that a locally `STATE_CONFIRMED` run
+could take the accepted-run shortcut without rechecking the live generation, source
+epoch, layer watermarks, recovery blocker, or complete layer flags. The same pass
+also reproduced a race in the existing SIGKILL-after-build-commit test: the worker
+could advance to staging before the parent delivered SIGKILL. The bounded correction
+revalidates terminal ACK authority and makes the existing crash window deterministic;
+the exact final-tree tests and both independent HEAVY reviews remain required.
+
 ## 2026-11-28 — n8n stock installation complete (PRs #174–#176 merged)
 
 PRs #174, #175 and #176 are merged. The canonical main basis is

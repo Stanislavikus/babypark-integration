@@ -46,7 +46,7 @@ function isBootstrap(state) { return state.state === 'BOOTSTRAP' && state.accept
 function assertAccepted(state, run, spool) {
   const finalSeq = run.ordered_chunks.length + 1;
   if (state.blockers.includes('BACKUP_REQUIRED')) fail('D2B_POST_ACK_RECOVERY_REQUIRED', 'Local recovery coverage is required before confirming the accepted run');
-  if (state.state !== 'CURRENT' || state.current_generation !== run.final_ack?.generation_id || state.source_epoch !== spool.manifest.source_epoch || state.accepted_run?.run_id !== run.run_id || state.accepted_run?.run_digest !== run.run_digest || state.accepted_run?.final_seq !== finalSeq || LAYERS.some(x => state.layers[x].accepted_watermark !== spool.manifest.snapshot_watermark)) fail('D2B_POST_ACK_STATE_MISMATCH', 'Authoritative state does not bind the accepted run');
+  if (state.state !== 'CURRENT' || state.current_generation !== run.final_ack?.generation_id || state.source_epoch !== spool.manifest.source_epoch || state.accepted_run?.run_id !== run.run_id || state.accepted_run?.run_digest !== run.run_digest || state.accepted_run?.final_seq !== finalSeq || LAYERS.some(x => state.layers[x].accepted_watermark !== spool.manifest.snapshot_watermark || state.layers[x].need_full !== false || state.layers[x].need_reconcile !== false)) fail('D2B_POST_ACK_STATE_MISMATCH', 'Authoritative state does not bind the accepted run');
 }
 function runHeader(run) {
   return parseRunHeader(Buffer.from(run.run_header_base64, 'base64'), {
@@ -185,7 +185,7 @@ export async function sendSpool({
       if(run.kid!==config.kid) fail('D2B_KID_CHANGED','In-progress run requires its original KID');
       assertResumeState(catalogState,run,spool,replacement);
     }
-    if(run.transport_state==='STATE_CONFIRMED') return { status:'STATE_CONFIRMED',run_id:run.run_id };
+    if(run.transport_state==='STATE_CONFIRMED'){ assertAccepted(catalogState,run,spool); return { status:'STATE_CONFIRMED',run_id:run.run_id }; }
     if(run.transport_state==='ACKED'){ assertAccepted(catalogState,run,spool); run=updateRunState(config.stateDir,run,{transport_state:'STATE_CONFIRMED',post_ack_state:catalogState},now); return {status:'STATE_CONFIRMED',run_id:run.run_id}; }
     const bodies = [Buffer.from(run.run_header_base64,'base64'), ...run.ordered_chunks, Buffer.from(run.trailer_base64,'base64')];
     for(let seq=run.last_durably_acked_sequence+1;seq<=run.ordered_chunks.length+1;seq++){
