@@ -9,6 +9,8 @@ import { compareDec20, parseRunHeader } from '../catalog/ingest/run-protocol.mjs
 const LAYERS = ['taxonomy','content','commercial','stock'];
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const HASH = /^[a-f0-9]{64}$/;
+const isId = value => typeof value === 'string' && ID.test(value);
+const isHash = value => typeof value === 'string' && HASH.test(value);
 const hash = body => crypto.createHash('sha256').update(body).digest('hex');
 const exactKeys = (obj, keys) => obj && typeof obj === 'object' && !Array.isArray(obj) && Object.keys(obj).sort().join() === [...keys].sort().join();
 function isIsoTimestamp(value) {
@@ -30,10 +32,10 @@ function validateStateEnvelope(value) {
     fail('D2B_CATALOG_STATE_INVALID', 'Catalog /state layers are invalid');
   }
   if (value.state === 'CURRENT' &&
-      (!ID.test(value.current_generation || '') || !ID.test(value.source_epoch || '') ||
+      (!isId(value.current_generation) || !isId(value.source_epoch) ||
        !Number.isSafeInteger(value.published_identity_revision) || value.published_identity_revision < 0 ||
        !exactKeys(value.accepted_run, ['run_id','run_digest','final_seq','accepted_at']) ||
-       !ID.test(value.accepted_run.run_id || '') || !HASH.test(value.accepted_run.run_digest || '') ||
+       !isId(value.accepted_run.run_id) || !isHash(value.accepted_run.run_digest) ||
        !Number.isSafeInteger(value.accepted_run.final_seq) || value.accepted_run.final_seq < 1 ||
        !isIsoTimestamp(value.accepted_run.accepted_at))) {
     fail('D2B_CATALOG_STATE_INVALID', 'Catalog CURRENT authority is invalid');

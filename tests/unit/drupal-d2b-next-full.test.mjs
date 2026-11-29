@@ -203,9 +203,13 @@ test('new FULL rejects malformed CURRENT authority before creating a run or send
     ['null-accepted-run', { accepted_run: null }],
     ['missing-accepted-run-shape', { accepted_run: {} }],
     ['invalid-run-id', { accepted_run: { ...base.accepted_run, run_id: '' } }],
+    ['numeric-run-id', { accepted_run: { ...base.accepted_run, run_id: 123 } }],
     ['invalid-digest', { accepted_run: { ...base.accepted_run, run_digest: 'not-a-digest' } }],
+    ['numeric-digest', { accepted_run: { ...base.accepted_run, run_digest: 123 } }],
     ['invalid-final-seq', { accepted_run: { ...base.accepted_run, final_seq: 0 } }],
     ['invalid-time', { accepted_run: { ...base.accepted_run, accepted_at: 'not-a-time' } }],
+    ['numeric-current-generation', { current_generation: 123 }],
+    ['numeric-source-epoch', { source_epoch: 123 }],
     ['invalid-identity-revision', { published_identity_revision: -1 }],
     ['invalid-layer-flags', { layers: { ...base.layers, stock: {
       ...base.layers.stock, need_full: 1,
