@@ -1,0 +1,283 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import fc from 'fast-check';
+import { verifySpool } from '../../src/drupal-d2b/spool.mjs';
+import { readRunState } from '../../src/drupal-d2b/run-state.mjs';
+import { sendSpool } from '../../src/drupal-d2b/sender.mjs';
+import { parseRunHeader, validateAuthoritativeState } from '../../src/catalog/ingest/run-protocol.mjs';
+import { createD2bFixture as fixture } from '../helpers/drupal-d2b-sender-fixture.mjs';
+
+const LAYERS = ['taxonomy', 'content', 'commercial', 'stock'];
+const sha = body => crypto.createHash('sha256').update(body).digest('hex');
+const afterSnapshot = (spool, offsetMs = 15_000) =>
+  new Date(Number(BigInt(spool.manifest.snapshot_watermark) / 1000n) + offsetMs);
+
+function currentFor(spool, watermarks, changes = {}) {
+  return {
+    schema: 'bp.catalog.state/1',
+    state: 'CURRENT',
+    accepting_ingest: true,
+    blockers: [],
+    current_generation: 'g_before',
+    source_epoch: spool.manifest.source_epoch,
+    published_identity_revision: 7,
+    accepted_run: {
+      run_id: 'prior_run', run_digest: 'a'.repeat(64), final_seq: 2,
+      accepted_at: '2026-09-28T00:00:00.000Z',
+    },
+    layers: Object.fromEntries(LAYERS.map(layer => [layer, {
+      accepted_watermark: watermarks[layer], need_full: false, need_reconcile: false,
+    }])),
+    ...changes,
+  };
+}
+const same = watermark => Object.fromEntries(LAYERS.map(layer => [layer, watermark]));
+const older = watermark => same((BigInt(watermark) - 1n).toString());
+const staged = (runId, seq, body) => ({
+  status: 200,
+  body: {
+    schema: 'bp.catalog.ingest-response/1',
+    status: 'STAGED',
+    ack: { staged: true, run_id: runId, layer: 'full', seq, body_sha256: sha(body) },
+  },
+});
+function opts(f, stateDir, client, now) {
+  return {
+    spoolPath: f.spool,
+    config: { stateDir, kid: 'kid', maxAttempts: 1 },
+    verification: f.options,
+    client,
+    now: () => now,
+    sleep: async () => {},
+    replacement: true,
+  };
+}
+
+test('new FULL advances all four watermarks, binds old base, publishes new state and exact replay', async t => {
+  const f = fixture(); t.after(() => fs.rmSync(f.root, { recursive: true, force: true }));
+  const spool = verifySpool(f.spool, f.options);
+  const watermarks = older(spool.manifest.snapshot_watermark);
+  const stateDir = path.join(f.root, 'fresh-run');
+  let current = currentFor(spool, watermarks);
+  const sent = [];
+  const client = {
+    async state() { return { status: 200, body: current, retryAfter: null }; },
+    async full(runId, seq, final, body) {
+      sent.push([runId, seq, sha(body)]);
+      if (seq === 0) {
+        const header = parseRunHeader(Buffer.from(body), { runId });
+        assert.equal(header.base_generation_id, 'g_before');
+        assert.equal(header.source_epoch, spool.manifest.source_epoch);
+        assert.deepEqual(Object.fromEntries(header.layers.map(layer => [
+          layer.layer, layer.base_watermark,
+        ])), watermarks);
+        assert.ok(header.layers.every(layer =>
+          layer.output_watermark === spool.manifest.snapshot_watermark));
+        assert.deepEqual(validateAuthoritativeState(header, {
+          generationId: 'g_before', sourceEpoch: spool.manifest.source_epoch,
+          layers: watermarks,
+        }), { claimGenerationId: 'g_before' });
+        assert.throws(() => validateAuthoritativeState(header, {
+          generationId: 'g_other', sourceEpoch: spool.manifest.source_epoch,
+          layers: watermarks,
+        }), { code: 'INGEST_RUN_STATE_MOVED' });
+      }
+      if (!final) return staged(runId, seq, body);
+      const run = readRunState(stateDir, spool);
+      current = {
+        ...current,
+        current_generation: 'g_after',
+        published_identity_revision: 9,
+        layers: Object.fromEntries(LAYERS.map(layer => [layer, {
+          accepted_watermark: spool.manifest.snapshot_watermark,
+          need_full: false, need_reconcile: false,
+        }])),
+        accepted_run: {
+          run_id: runId, run_digest: run.run_digest,
+          final_seq: run.ordered_chunks.length + 1,
+          accepted_at: '2026-10-02T00:00:00.000Z',
+        },
+      };
+      return {
+        status: 200,
+        body: { schema: 'bp.catalog.ingest-response/1', status: 'ACKED',
+          ack: { accepted: true, generation_id: 'g_after', layer: 'full',
+            run_id: runId, run_digest: run.run_digest, source_watermark: null } },
+      };
+    },
+  };
+  const result = await sendSpool(opts(f, stateDir, client, afterSnapshot(spool)));
+  assert.deepEqual(result.status, 'STATE_CONFIRMED');
+  assert.equal(result.generation_id, 'g_after');
+  assert.deepEqual(sent.map(x => x[1]), [0, 1, 2]);
+  const run = readRunState(stateDir, spool);
+  assert.equal(run.transport_state, 'STATE_CONFIRMED');
+  const replay = await sendSpool(opts(f, stateDir, client,
+    afterSnapshot(spool, 24 * 60 * 60 * 1000)));
+  assert.equal(replay.status, 'STATE_CONFIRMED');
+  assert.equal(sent.length, 3, 'exact accepted run does not resend any request');
+});
+
+test('new FULL refuses stale/future snapshots BEFORE any first seq0 network send', async t => {
+  const f = fixture(); t.after(() => fs.rmSync(f.root, { recursive: true, force: true }));
+  const spool = verifySpool(f.spool, f.options);
+  const current = currentFor(spool, older(spool.manifest.snapshot_watermark));
+  let sends = 0;
+  const client = {
+    async state() { return { status: 200, body: current }; },
+    async full() { sends++; throw new Error('should-not-send'); },
+  };
+  const nowCases = [
+    [31 * 60 * 1000, 'D2B_UNSENT_SPOOL_TOO_OLD'],
+    [-1000, 'D2B_SPOOL_FROM_FUTURE'],
+  ];
+  for (const [ms, code] of nowCases) {
+    await assert.rejects(
+      sendSpool(opts(f, path.join(f.root, 'age-' + ms), client,
+        afterSnapshot(spool, ms))),
+      e => e.code === code,
+    );
+  }
+  assert.equal(sends, 0);
+});
+
+test('new FULL rechecks freshness immediately before first seq0 and preserves signed run on refusal', async t => {
+  const f = fixture(); t.after(() => fs.rmSync(f.root, { recursive: true, force: true }));
+  const spool = verifySpool(f.spool, f.options);
+  const stateDir = path.join(f.root, 'age-drift');
+  let clock = 0;
+  let sends = 0;
+  const client = {
+    async state() { return { status: 200, body: currentFor(spool,
+      older(spool.manifest.snapshot_watermark)) }; },
+    async full() { sends++; },
+  };
+  await assert.rejects(sendSpool({
+    ...opts(f, stateDir, client, afterSnapshot(spool)),
+    now: () => afterSnapshot(spool, ++clock >= 3 ? 31 * 60 * 1000 : 15_000),
+  }), e => e.code === 'D2B_UNSENT_SPOOL_TOO_OLD');
+  assert.equal(sends, 0);
+  const run = readRunState(stateDir, spool);
+  assert.equal(run.transport_state, 'SENDING');
+  assert.equal(run.first_seq0_attempt_started_at, null);
+  assert.equal(run.last_durably_acked_sequence, -1);
+});
+
+test('new FULL rejects regression, mixed watermark, absent base and wrong epoch without sending', async t => {
+  const f = fixture(); t.after(() => fs.rmSync(f.root, { recursive: true, force: true }));
+  const spool = verifySpool(f.spool, f.options);
+  const w = BigInt(spool.manifest.snapshot_watermark);
+  const original = same(spool.manifest.snapshot_watermark);
+  const cases = [
+    ['regressed', same(String(w + 1n)), {}, 'D2B_REPLACEMENT_WATERMARK_REGRESSION'],
+    ['partially-new', { ...original, stock: String(w - 1n) }, {},
+      'D2B_REPLACEMENT_WATERMARK_PARTIAL_ADVANCE'],
+    ['unknown', { ...original, stock: null }, {}, 'D2B_REPLACEMENT_AUTHORITY_INVALID'],
+    ['noncanonical', { ...original, stock: '01' }, {}, 'INGEST_RUN_DEC20_INVALID'],
+    ['wrong-epoch', original, { source_epoch: 'unknown' }, 'D2B_REPLACEMENT_AUTHORITY_INVALID'],
+    ['moved', original, { accepting_ingest: false }, 'D2B_REPLACEMENT_AUTHORITY_INVALID'],
+    ['blocked', original, { blockers: ['BACKUP_REQUIRED'] }, 'D2B_REPLACEMENT_AUTHORITY_INVALID'],
+  ];
+  for (const [name, watermarks, changes, code] of cases) {
+    let sends = 0;
+    const client = {
+      async state() { return { status: 200, body: currentFor(spool, watermarks, changes) }; },
+      async full() { sends++; },
+    };
+    await assert.rejects(
+      sendSpool(opts(f, path.join(f.root, 'case-' + name), client, afterSnapshot(spool))),
+      e => e.code === code, name,
+    );
+    assert.equal(sends, 0, name);
+  }
+});
+
+test('watermark state-space samples classify all 4-layer permutations fail-closed (fast-check)', async t => {
+  const f = fixture(); t.after(() => fs.rmSync(f.root, { recursive: true, force: true }));
+  const spool = verifySpool(f.spool, f.options);
+  const watermark = BigInt(spool.manifest.snapshot_watermark);
+  let i = 0;
+  await fc.assert(fc.asyncProperty(
+    fc.tuple(...LAYERS.map(() => fc.constantFrom(-2, -1, 0, 1, 2))),
+    async deltas => {
+      const caseNo = i++;
+      const bases = Object.fromEntries(LAYERS.map((layer, index) =>
+        [layer, String(watermark + BigInt(deltas[index]))]));
+      let sends = 0;
+      const client = {
+        async state() { return { status: 200, body: currentFor(spool, bases) }; },
+        async full() { sends++; const e = new Error('stop-at-first-send'); e.code = 'SYNTHETIC_SEND'; throw e; },
+      };
+      const regressed = deltas.some(delta => delta > 0);
+      const mixed = deltas.some(delta => delta === 0) && deltas.some(delta => delta < 0);
+      const expected = regressed ? 'D2B_REPLACEMENT_WATERMARK_REGRESSION'
+        : mixed ? 'D2B_REPLACEMENT_WATERMARK_PARTIAL_ADVANCE' : 'SYNTHETIC_SEND';
+      await assert.rejects(
+        sendSpool(opts(f, path.join(f.root, 'property-' + caseNo), client, afterSnapshot(spool))),
+        e => e.code === expected,
+      );
+      assert.equal(sends, expected === 'SYNTHETIC_SEND' ? 1 : 0);
+    },
+  ), { numRuns: 80, seed: 20261129, endOnFailure: true });
+});
+
+test('lost final ACK on fresh FULL resumes exact frozen run after snapshot-age window', async t => {
+  const f = fixture(); t.after(() => fs.rmSync(f.root, { recursive: true, force: true }));
+  const spool = verifySpool(f.spool, f.options);
+  const stateDir = path.join(f.root, 'lost-final-response');
+  let current = currentFor(spool, older(spool.manifest.snapshot_watermark));
+  const finalHashes = [];
+  let dropFinalResponse = true;
+  const client = {
+    async state() { return { status: 200, body: current, retryAfter: null }; },
+    async full(runId, seq, final, body) {
+      if (!final) return staged(runId, seq, body);
+      finalHashes.push(sha(body));
+      const run = readRunState(stateDir, spool);
+      if (dropFinalResponse) {
+        dropFinalResponse = false;
+        // Simulate the receiver durably accepting and publishing, but the
+        // sender losing the response. No second publication is simulated.
+        current = {
+          ...current, current_generation: 'g_published',
+          layers: Object.fromEntries(LAYERS.map(layer => [layer, {
+            accepted_watermark: spool.manifest.snapshot_watermark,
+            need_full: false, need_reconcile: false,
+          }])),
+          accepted_run: { run_id: runId, run_digest: run.run_digest,
+            final_seq: run.ordered_chunks.length + 1,
+            accepted_at: '2026-10-02T00:00:00.000Z' },
+        };
+        const error = new Error('synthetic final transport timeout');
+        error.code = 'D2B_NETWORK_RETRYABLE';
+        error.retryable = true;
+        throw error;
+      }
+      return { status: 200, body: {
+        schema: 'bp.catalog.ingest-response/1', status: 'ACKED',
+        ack: { accepted: true, generation_id: 'g_published', layer: 'full',
+          run_id: runId, run_digest: run.run_digest, source_watermark: null },
+      } };
+    },
+  };
+  await assert.rejects(
+    sendSpool(opts(f, stateDir, client, afterSnapshot(spool))),
+    e => e.code === 'D2B_RETRY_BUDGET_EXHAUSTED',
+  );
+  const before = readRunState(stateDir, spool);
+  assert.equal(before.transport_state, 'SENDING');
+  assert.equal(before.last_durably_acked_sequence, before.ordered_chunks.length);
+  assert.ok(before.first_seq0_attempt_started_at);
+  const completed = await sendSpool(opts(f, stateDir, client,
+    afterSnapshot(spool, 60 * 60 * 1000)));
+  assert.equal(completed.status, 'STATE_CONFIRMED');
+  assert.deepEqual(finalHashes, [finalHashes[0], finalHashes[0]],
+    'final response replay uses exactly the same signed body digest');
+  const after = readRunState(stateDir, spool);
+  assert.equal(after.run_id, before.run_id);
+  assert.equal(after.run_digest, before.run_digest);
+  assert.equal(after.transport_state, 'STATE_CONFIRMED');
+});
