@@ -4,7 +4,7 @@ import { createRunState, readRunState, updateRunState, validateRunState, writeRu
 import { readVerifiedChunk, verifySpool } from './spool.mjs';
 import { D2bClient } from './client.mjs';
 import { D2bError, fail } from './errors.mjs';
-import { parseRunHeader } from '../catalog/ingest/run-protocol.mjs';
+import { compareDec20, parseRunHeader } from '../catalog/ingest/run-protocol.mjs';
 
 const LAYERS = ['taxonomy','content','commercial','stock'];
 const hash = body => crypto.createHash('sha256').update(body).digest('hex');
@@ -24,6 +24,24 @@ function runHeader(run) {
     runId: run.run_id,
   });
 }
+// A replacement may replay the exact accepted snapshot, or advance ALL four
+// layers to one newer Drupal snapshot. Mixed or regressed watermarks fail closed.
+function classifyReplacementWatermark(baseWatermarks, outputWatermark) {
+  if (LAYERS.some(layer => typeof baseWatermarks[layer] !== 'string')) {
+    fail('D2B_REPLACEMENT_AUTHORITY_INVALID',
+      'Replacement requires known CURRENT layer watermarks');
+  }
+  const comparisons = LAYERS.map(layer => compareDec20(outputWatermark, baseWatermarks[layer]));
+  if (comparisons.some(value => value < 0)) {
+    fail('D2B_REPLACEMENT_WATERMARK_REGRESSION',
+      'Replacement snapshot cannot regress CURRENT watermark');
+  }
+  if (comparisons.some(value => value === 0) && comparisons.some(value => value > 0)) {
+    fail('D2B_REPLACEMENT_WATERMARK_PARTIAL_ADVANCE',
+      'Replacement must replay the same snapshot or advance every layer');
+  }
+  return comparisons.every(value => value > 0) ? 'fresh' : 'same';
+}
 function replacementBaseFromCurrent(state, spool) {
   if (state.state !== 'CURRENT' || state.accepting_ingest !== true ||
       state.blockers.length !== 0 ||
@@ -38,16 +56,13 @@ function replacementBaseFromCurrent(state, spool) {
   const baseWatermarks = Object.fromEntries(
     LAYERS.map(layer => [layer, state.layers[layer].accepted_watermark])
   );
-  if (LAYERS.some(layer =>
-    baseWatermarks[layer] !== spool.manifest.snapshot_watermark)) {
-    fail(
-      'D2B_REPLACEMENT_WATERMARK_MISMATCH',
-      'Replacement FULL is restricted to the exact CURRENT snapshot watermark'
-    );
-  }
+  const mode = classifyReplacementWatermark(
+    baseWatermarks, spool.manifest.snapshot_watermark
+  );
   return {
     baseGenerationId: state.current_generation,
     baseWatermarks,
+    mode,
   };
 }
 function assertResumeState(state, run, spool, replacement) {
@@ -57,6 +72,11 @@ function assertResumeState(state, run, spool, replacement) {
     return 'ACCEPTED';
   }
   const header = runHeader(run);
+  if (header.base_generation_id !== null) {
+    classifyReplacementWatermark(Object.fromEntries(
+      header.layers.map(layer => [layer.layer, layer.base_watermark])
+    ), spool.manifest.snapshot_watermark);
+  }
   if (header.base_generation_id === null) {
     if (replacement) {
       fail('D2B_REPLACEMENT_MODE_MISMATCH', 'Replacement mode cannot resume bootstrap FULL');
@@ -117,6 +137,7 @@ export async function sendSpool({
           );
         }
         const base = replacementBaseFromCurrent(catalogState, spool);
+        if (base.mode === 'fresh') ageGate(spool.manifest.snapshot_watermark, now().getTime());
         run = createRunState(spool, config.kid, { now, ...base });
       } else {
         if (!isBootstrap(catalogState)) {
@@ -140,7 +161,7 @@ export async function sendSpool({
     const bodies = [Buffer.from(run.run_header_base64,'base64'), ...run.ordered_chunks, Buffer.from(run.trailer_base64,'base64')];
     for(let seq=run.last_durably_acked_sequence+1;seq<=run.ordered_chunks.length+1;seq++){
       const final=seq===run.ordered_chunks.length+1; let body;
-      if(seq===0){ if(run.first_seq0_attempt_started_at===null){ if(runHeader(run).base_generation_id===null) ageGate(spool.manifest.snapshot_watermark,now().getTime()); run=updateRunState(config.stateDir,run,{first_seq0_attempt_started_at:now().toISOString()},now); } body=bodies[0]; }
+      if(seq===0){ if(run.first_seq0_attempt_started_at===null){ const header=runHeader(run); if(header.base_generation_id===null || (replacement && classifyReplacementWatermark(Object.fromEntries(header.layers.map(layer=>[layer.layer,layer.base_watermark])),spool.manifest.snapshot_watermark)==='fresh')) ageGate(spool.manifest.snapshot_watermark,now().getTime()); run=updateRunState(config.stateDir,run,{first_seq0_attempt_started_at:now().toISOString()},now); } body=bodies[0]; }
       else if(final) body=bodies.at(-1); else body=readVerifiedChunk(spool,run.ordered_chunks[seq-1]);
       const operation=()=>http.full(run.run_id,seq,final,body); operation.final=final; const response=await attempt(config,operation,sleep);
       if(final){ const ack=ackFinal(response,run,spool); run=updateRunState(config.stateDir,run,{transport_state:'ACKED',final_ack:ack,last_durably_acked_sequence:seq},now); }
