@@ -41,7 +41,7 @@ Development-test observations (isolated rehearsal, Node v24.20.0, 2026-11-29 UTC
 - Separately rerun `npm run test:legacy`: 13/13 PASS; `npm run test:refactor`: 13/13 PASS. These runs do not override the required root `npm test` exit status.
 - Resolved `fast-check@4.10.2` from exact checked-in `package-lock.json` with `npm ci --ignore-scripts`. The test checkout has not been finalized as an immutable exact-HEAD required-verification environment.
 
-These are code-level/synthetic smoke tests, **not** a production or HEAVY independent zero-BLOCKER certificate. N8 remains IN PROGRESS pending a fresh exact-HEAD complete root `npm test` PASS and the frozen manifest, exhaustive independent review and zero open blockers. No claimed FULL production readiness without Phase 4 source stability and separate owner GO.
+The development observations above are historical rehearsal evidence, **not** final-tree evidence. The exact-tree required-verification manifest, required-check results and two HEAVY confirmations are recorded in the content-addressed final-gate bundle associated with PR #179. That bundle must match the final HEAD/TREE/BASE and contain the N8 proof; any mismatch leaves the merge gate open. This Draft authorizes no production FULL, deployment, merge or AI activation; the applicable owner decisions remain separate.
 
 ## Review and deployment fence
 
