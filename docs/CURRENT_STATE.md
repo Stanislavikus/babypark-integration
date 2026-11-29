@@ -16,12 +16,14 @@ watermark is strictly newer than all four CURRENT layer watermarks. The historic
 same-snapshot behavior, signed run bytes, receiver CAS, identity mapping and
 CURRENT/PREVIOUS recovery remain in use.
 
-This is a pre-final-gate campaign snapshot: at the time of this record, immutable
-final-tree verification and the two HEAVY review passes were pending. No production
-FULL, Drupal load test, deployment, merge, or AI workflow activation occurred.
-Image Phase 4 was still in progress on `server2181`; this campaign does not authorize
-production work. The next step is the pinned final verification and isolated HEAVY
-confirmation, followed by a separate owner merge decision.
+The first isolated final-tree HEAVY confirmation found a post-ACK recovery gate gap
+on HEAD `b4075970fcf4e79bd4ecc6ff7f770933eee1bac6`: after losing `/state`, an
+`ACKED` run could be marked `STATE_CONFIRMED` while `/state` contained
+`BACKUP_REQUIRED`. This Draft adds a fail-closed correction, regression coverage and
+traceability. Final tests and both HEAVY passes must bind to the corrected exact tree
+and manifest before any merge decision. No production FULL, Drupal load test,
+deployment, merge, or AI workflow activation occurred. Image Phase 4 was still in
+progress on `server2181`; this campaign does not authorize production work.
 
 ## 2026-11-28 — n8n stock installation complete (PRs #174–#176 merged)
 

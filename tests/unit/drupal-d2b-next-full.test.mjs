@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import fc from 'fast-check';
 import { verifySpool } from '../../src/drupal-d2b/spool.mjs';
-import { readRunState } from '../../src/drupal-d2b/run-state.mjs';
+import { readRunState, validateRunState } from '../../src/drupal-d2b/run-state.mjs';
 import { sendSpool } from '../../src/drupal-d2b/sender.mjs';
 import { parseRunHeader, validateAuthoritativeState } from '../../src/catalog/ingest/run-protocol.mjs';
 import { createD2bFixture as fixture } from '../helpers/drupal-d2b-sender-fixture.mjs';
@@ -365,4 +365,68 @@ test('lost final ACK on fresh FULL resumes exact frozen run after snapshot-age w
   assert.equal(after.run_id, before.run_id);
   assert.equal(after.run_digest, before.run_digest);
   assert.equal(after.transport_state, 'STATE_CONFIRMED');
+});
+
+test('ACKED retry with BACKUP_REQUIRED stays unconfirmed until recovery coverage clears', async t => {
+  const f = fixture(); t.after(() => fs.rmSync(f.root, { recursive: true, force: true }));
+  const spool = verifySpool(f.spool, f.options);
+  const stateDir = path.join(f.root, 'post-ack-backup-required');
+  let current = currentFor(spool, older(spool.manifest.snapshot_watermark));
+  let losePostAckState = true;
+  const sent = [];
+  const client = {
+    async state() {
+      if (current.accepted_run.run_id !== 'prior_run' && losePostAckState) {
+        losePostAckState = false;
+        const error = new Error('synthetic post-ACK /state timeout');
+        error.code = 'D2B_NETWORK_RETRYABLE'; error.retryable = true;
+        throw error;
+      }
+      return { status: 200, body: current, retryAfter: null };
+    },
+    async full(runId, seq, final, body) {
+      sent.push([seq, final, sha(body)]);
+      if (!final) return staged(runId, seq, body);
+      const run = readRunState(stateDir, spool);
+      current = {
+        ...current, current_generation: 'g_recovered', published_identity_revision: 9,
+        layers: Object.fromEntries(LAYERS.map(layer => [layer, {
+          accepted_watermark: spool.manifest.snapshot_watermark,
+          need_full: false, need_reconcile: false,
+        }])),
+        accepted_run: {
+          run_id: runId, run_digest: run.run_digest,
+          final_seq: run.ordered_chunks.length + 1,
+          accepted_at: '2026-10-02T00:00:00.000Z',
+        },
+      };
+      return { status: 200, body: {
+        schema: 'bp.catalog.ingest-response/1', status: 'ACKED',
+        ack: { accepted: true, generation_id: 'g_recovered', layer: 'full',
+          run_id: runId, run_digest: run.run_digest, source_watermark: null },
+      } };
+    },
+  };
+  const args = opts(f, stateDir, client, afterSnapshot(spool));
+  await assert.rejects(sendSpool(args), e => e.code === 'D2B_RETRY_BUDGET_EXHAUSTED');
+  const acked = readRunState(stateDir, spool);
+  assert.equal(acked.transport_state, 'ACKED');
+
+  current = { ...current, accepting_ingest: false, blockers: ['BACKUP_REQUIRED'] };
+  await assert.rejects(sendSpool(args), e => e.code === 'D2B_POST_ACK_RECOVERY_REQUIRED');
+  assert.equal(readRunState(stateDir, spool).transport_state, 'ACKED');
+  assert.equal(sent.length, acked.ordered_chunks.length + 2,
+    'resume does not replay already acknowledged content');
+
+  const blockedPostAck = { ...current, accepting_ingest: false,
+    blockers: ['BACKUP_REQUIRED'] };
+  assert.throws(() => validateRunState({ ...acked, transport_state: 'STATE_CONFIRMED',
+    post_ack_state: blockedPostAck }, spool), e => e.code === 'D2B_RUN_STATE_INVALID');
+
+  current = { ...current, accepting_ingest: true, blockers: [] };
+  const confirmed = await sendSpool(args);
+  assert.equal(confirmed.status, 'STATE_CONFIRMED');
+  assert.equal(readRunState(stateDir, spool).transport_state, 'STATE_CONFIRMED');
+  assert.equal(sent.length, acked.ordered_chunks.length + 2,
+    'clearing recovery blocker confirms the same run without resending');
 });

@@ -45,6 +45,7 @@ function validateStateEnvelope(value) {
 function isBootstrap(state) { return state.state === 'BOOTSTRAP' && state.accepting_ingest === true && state.blockers.length === 0 && state.current_generation === null && state.accepted_run === null && state.source_epoch === null && state.published_identity_revision === null && LAYERS.every(x => state.layers[x].accepted_watermark === null); }
 function assertAccepted(state, run, spool) {
   const finalSeq = run.ordered_chunks.length + 1;
+  if (state.blockers.includes('BACKUP_REQUIRED')) fail('D2B_POST_ACK_RECOVERY_REQUIRED', 'Local recovery coverage is required before confirming the accepted run');
   if (state.state !== 'CURRENT' || state.current_generation !== run.final_ack?.generation_id || state.source_epoch !== spool.manifest.source_epoch || state.accepted_run?.run_id !== run.run_id || state.accepted_run?.run_digest !== run.run_digest || state.accepted_run?.final_seq !== finalSeq || LAYERS.some(x => state.layers[x].accepted_watermark !== spool.manifest.snapshot_watermark)) fail('D2B_POST_ACK_STATE_MISMATCH', 'Authoritative state does not bind the accepted run');
 }
 function runHeader(run) {
