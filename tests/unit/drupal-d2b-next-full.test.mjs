@@ -445,10 +445,12 @@ test('ACKED retry with BACKUP_REQUIRED stays unconfirmed until recovery coverage
       post_ack_state: allowedBlockedState }, spool).transport_state, 'STATE_CONFIRMED');
   }
 
-  current = { ...current, accepting_ingest: true, blockers: [] };
+  current = { ...current, accepting_ingest: false, blockers: ['CAPACITY_BLOCKED'] };
   const confirmed = await sendSpool(args);
   assert.equal(confirmed.status, 'STATE_CONFIRMED');
-  assert.equal(readRunState(stateDir, spool).transport_state, 'STATE_CONFIRMED');
+  const confirmedRun = readRunState(stateDir, spool);
+  assert.equal(confirmedRun.transport_state, 'STATE_CONFIRMED');
+  assert.deepEqual(confirmedRun.post_ack_state.blockers, ['CAPACITY_BLOCKED']);
   assert.equal(sent.length, acked.ordered_chunks.length + 2,
     'clearing recovery blocker confirms the same run without resending');
 });
