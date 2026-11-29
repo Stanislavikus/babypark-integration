@@ -6,7 +6,7 @@ Supersedes: none; supplements the existing D2b first-FULL, identity and recovery
 Scope: one new, later manual FULL from deployed D2a Drupal 7/Ubercart producer / signed D2b sender to an existing accepted CatalogService CURRENT generation. This does not supersede the D2b first-FULL/identity/recovery contracts and grants no production execution, scheduler, code merge, or customer-facing AI activation.
 Repository: only `Stanislavikus/babypark-integration`.
 Base: `1b2545ac5189184b435a58f2e944fe83dafb99cc`, tree `115e92b19bcaf0267b88fa403247a7e7c181c707`, Agreement blob `d3df82513cfb014e16379377efe36771a91c6cd3`.
-Implementation-options scan: PR #178 HEAD `2d17c2f4dc045c25adbfab8378cee3bd59b29fed`, file `docs/CATALOG_REFRESH_NEXT_FULL_OPTIONS_20261129.md`, SHA-256 `fa0949bb6fc2d0f71ae91829487931e7be7c74abe3c32fc3ad783e263fb820ed`.
+Implementation-options scan: refreshed evidence `docs/CATALOG_REFRESH_NEXT_FULL_OPTIONS_20261129_R2.md`, SHA-256 `e24ebe3a03ed70472cead94c30c2ead90cec70ee7d98b4940a4e2361d88fd482`. It supersedes the PR #178 scan SHA recorded there; owner rebind is required before merge.
 
 ## 1. Preserved authority and non-goals
 

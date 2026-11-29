@@ -178,8 +178,8 @@ test('new FULL rejects regression, mixed watermark, absent base and wrong epoch 
     ['unknown', { ...original, stock: null }, {}, 'D2B_REPLACEMENT_AUTHORITY_INVALID'],
     ['noncanonical', { ...original, stock: '01' }, {}, 'INGEST_RUN_DEC20_INVALID'],
     ['wrong-epoch', original, { source_epoch: 'unknown' }, 'D2B_REPLACEMENT_AUTHORITY_INVALID'],
-    ['moved', original, { accepting_ingest: false }, 'D2B_REPLACEMENT_AUTHORITY_INVALID'],
-    ['blocked', original, { blockers: ['BACKUP_REQUIRED'] }, 'D2B_REPLACEMENT_AUTHORITY_INVALID'],
+    ['moved', original, { accepting_ingest: false, blockers: ['INGEST_DISABLED'] }, 'D2B_REPLACEMENT_AUTHORITY_INVALID'],
+    ['blocked', original, { accepting_ingest: false, blockers: ['BACKUP_REQUIRED'] }, 'D2B_REPLACEMENT_AUTHORITY_INVALID'],
   ];
   for (const [name, watermarks, changes, code] of cases) {
     let sends = 0;
@@ -422,6 +422,25 @@ test('ACKED retry with BACKUP_REQUIRED stays unconfirmed until recovery coverage
     blockers: ['BACKUP_REQUIRED'] };
   assert.throws(() => validateRunState({ ...acked, transport_state: 'STATE_CONFIRMED',
     post_ack_state: blockedPostAck }, spool), e => e.code === 'D2B_RUN_STATE_INVALID');
+
+  const invalidBlockerStates = [
+    ['unknown blocker', false, ['IDENTITY_BACKUP_REQUIRED']],
+    ['non-string blocker', false, ['BACKUP_REQUIRED', null]],
+    ['accepting with blocker', true, ['CAPACITY_BLOCKED']],
+    ['not accepting without blocker', false, []],
+    ['duplicate blocker', false, ['INGEST_DISABLED', 'INGEST_DISABLED']],
+  ];
+  for (const [label, accepting_ingest, blockers] of invalidBlockerStates) {
+    current = { ...current, accepting_ingest, blockers };
+    await assert.rejects(sendSpool(args), error => error.code === 'D2B_CATALOG_STATE_INVALID', label);
+    assert.equal(readRunState(stateDir, spool).transport_state, 'ACKED', label);
+  }
+  for (const blockers of [['INGEST_DISABLED'], ['CAPACITY_BLOCKED']]) {
+    const allowedBlockedState = { ...currentFor(spool, older(spool.manifest.snapshot_watermark)),
+      ...current, accepting_ingest: false, blockers };
+    assert.equal(validateRunState({ ...acked, transport_state: 'STATE_CONFIRMED',
+      post_ack_state: allowedBlockedState }, spool).transport_state, 'STATE_CONFIRMED');
+  }
 
   current = { ...current, accepting_ingest: true, blockers: [] };
   const confirmed = await sendSpool(args);

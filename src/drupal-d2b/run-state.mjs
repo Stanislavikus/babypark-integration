@@ -9,12 +9,19 @@ import { fail } from './errors.mjs';
 
 export const RUN_STATE_SCHEMA = 'bp.drupal-d2b.run-state/1';
 export const TRANSPORT_STATES = Object.freeze(['SENDING', 'ACKED', 'STATE_CONFIRMED']);
+const CATALOG_STATE_BLOCKERS = Object.freeze(['INGEST_DISABLED', 'BACKUP_REQUIRED', 'CAPACITY_BLOCKED']);
 const KEYS = ['schema','spool_manifest_sha256','run_id','kid','run_header_base64','run_header_sha256','ordered_chunks','first_seq0_attempt_started_at','last_durably_acked_sequence','trailer_base64','run_digest','transport_state','final_ack','post_ack_state','created_at','updated_at'];
 const HASH = /^[a-f0-9]{64}$/; const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 const timestamp = date => date.toISOString();
 const LAYERS = ['taxonomy','content','commercial','stock'];
 const exactKeys = (value, keys) => value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).sort().join('\0') === [...keys].sort().join('\0');
+
+export function isValidCatalogStateBlockers(acceptingIngest, blockers) {
+  return typeof acceptingIngest === 'boolean' && Array.isArray(blockers) &&
+    blockers.every(code => typeof code === 'string' && CATALOG_STATE_BLOCKERS.includes(code)) &&
+    new Set(blockers).size === blockers.length && acceptingIngest === (blockers.length === 0);
+}
 
 export function stateFilePath(stateDir, spoolHash) { return path.join(stateDir, `${spoolHash}.json`); }
 
@@ -84,7 +91,7 @@ function validateFinalAck(ack, state, spool) {
 }
 function validatePostAckState(value, state, spool) {
   const keys = ['schema','state','accepting_ingest','blockers','current_generation','source_epoch','published_identity_revision','accepted_run','layers'];
-  if (!exactKeys(value, keys) || value.schema !== 'bp.catalog.state/1' || value.state !== 'CURRENT' || typeof value.accepting_ingest !== 'boolean' || !Array.isArray(value.blockers) || value.blockers.includes('BACKUP_REQUIRED') || value.current_generation !== state.final_ack.generation_id || value.source_epoch !== spool.manifest.source_epoch || !Number.isSafeInteger(value.published_identity_revision) || value.published_identity_revision < 0 ||
+  if (!exactKeys(value, keys) || value.schema !== 'bp.catalog.state/1' || value.state !== 'CURRENT' || !isValidCatalogStateBlockers(value.accepting_ingest, value.blockers) || value.blockers.includes('BACKUP_REQUIRED') || value.current_generation !== state.final_ack.generation_id || value.source_epoch !== spool.manifest.source_epoch || !Number.isSafeInteger(value.published_identity_revision) || value.published_identity_revision < 0 ||
       !exactKeys(value.accepted_run, ['run_id','run_digest','final_seq','accepted_at']) || value.accepted_run.run_id !== state.run_id || value.accepted_run.run_digest !== state.run_digest || value.accepted_run.final_seq !== state.ordered_chunks.length + 1 || !iso(value.accepted_run.accepted_at) || !exactKeys(value.layers, LAYERS) || LAYERS.some(layer => !exactKeys(value.layers[layer], ['accepted_watermark','need_full','need_reconcile']) || value.layers[layer].accepted_watermark !== spool.manifest.snapshot_watermark || typeof value.layers[layer].need_full !== 'boolean' || typeof value.layers[layer].need_reconcile !== 'boolean')) fail('D2B_RUN_STATE_INVALID', 'Persisted post-ACK state is invalid');
 }
 export function validateRunState(state, spool) {

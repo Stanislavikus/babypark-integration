@@ -25,6 +25,17 @@ and manifest before any merge decision. No production FULL, Drupal load test,
 deployment, merge, or AI workflow activation occurred. Image Phase 4 was still in
 progress on `server2181`; this campaign does not authorize production work.
 
+A separate clean confirmation on HEAD `9216b8547fd334de1162c216a57c38faa0788e2b`
+identified three additional independent closure issues: the post-ACK validator
+accepted unknown/non-string blocker codes and inconsistent `accepting_ingest`, the
+N8 row used a nonterminal status label, and the alternatives scan lacked an exact
+UTC timestamp, per-area result matrix, and complete metadata. This bounded batch
+adds one shared fail-closed state validator and synthetic regressions, corrects the
+traceability status, and freezes a metadata-complete scan with its new SHA-256.
+Because the scan digest changed, the earlier owner `integrate` authorization must be
+rebound before merge. Final tests and both HEAVY reviews must use the same corrected
+HEAD/TREE/BASE and manifest; this record alone does not claim those checks passed.
+
 ## 2026-11-28 — n8n stock installation complete (PRs #174–#176 merged)
 
 PRs #174, #175 and #176 are merged. The canonical main basis is

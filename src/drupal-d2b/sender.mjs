@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { acquireSenderLock } from './spool-lock.mjs';
-import { createRunState, readRunState, updateRunState, validateRunState, writeRunState } from './run-state.mjs';
+import { createRunState, isValidCatalogStateBlockers, readRunState, updateRunState, validateRunState, writeRunState } from './run-state.mjs';
 import { readVerifiedChunk, verifySpool } from './spool.mjs';
 import { D2bClient } from './client.mjs';
 import { D2bError, fail } from './errors.mjs';
@@ -21,7 +21,7 @@ function validateStateEnvelope(value) {
   const keys = ['schema','state','accepting_ingest','blockers','current_generation','source_epoch','published_identity_revision','accepted_run','layers'];
   if (!exactKeys(value, keys) || value.schema !== 'bp.catalog.state/1' ||
       !['BOOTSTRAP','CURRENT'].includes(value.state) ||
-      typeof value.accepting_ingest !== 'boolean' || !Array.isArray(value.blockers)) {
+      !isValidCatalogStateBlockers(value.accepting_ingest, value.blockers)) {
     fail('D2B_CATALOG_STATE_INVALID', 'Catalog /state response is invalid');
   }
   if (!exactKeys(value.layers, LAYERS) || LAYERS.some(layer => {
