@@ -1,0 +1,46 @@
+# Next-FULL V1 traceability and pre-merge checkpoint
+
+Status: DRAFT implementation evidence; requirements and implementation here are **not merged**. Merge/production FULL/scheduler/AI activation all separately owner-gated.
+Campaign base: `1b2545ac5189184b435a58f2e944fe83dafb99cc`, tree `115e92b19bcaf0267b88fa403247a7e7c181c707`; Agreement blob `d3df82513cfb014e16379377efe36771a91c6cd3`.
+Alternatives scan (frozen in PR #178): `fa0949bb6fc2d0f71ae91829487931e7be7c74abe3c32fc3ad783e263fb820ed` (exact `docs/CATALOG_REFRESH_NEXT_FULL_OPTIONS_20261129.md` at `3e98dd87a0933e658e13e251c1198305015a9f3d`).
+Risk: **HEAVY** — sender changes authority/freshness admission and depends on existing generation/replay CAS; no schema or new durable store.
+
+## §6 requirement → path → focused test → fail-closed result → durable state → status
+
+| Requirement | Exact implementation / artifact path | Synthetic test / verification | Fail-closed behavior | Durable-state impact | Status |
+| --- | --- | --- | --- | --- | --- |
+| N1: only SAME or newer-all-four | `src/drupal-d2b/sender.mjs:classifyReplacementWatermark`; `docs/CATALOG_NEXT_FULL_V1_CONTRACT.md §2` | `tests/unit/drupal-d2b-next-full.test.mjs`: fresh-run, state-space; `drupal-d2b-replacement.test.mjs` | Deny any regressed, mixed equality/advance, null/noncanonical watermark | New sender RunState only for admitted mode; no schema change | DONE |
+| N2: exact base generation, layer watermarks, source epoch | `src/drupal-d2b/sender.mjs:replacementBaseFromCurrent/assertResumeState`; unchanged `src/catalog/ingest/run-protocol.mjs:validateAuthoritativeState` | Fresh-run header/CAS and source epoch/blocker tests; `catalog-ingest-run-protocol-e4.test.mjs` | Reject moved/unknown authority and receiver CAS mismatch | Frozen header binds CURRENT base; receiver ownership unchanged | DONE |
+| N3: freshness <=30 min before creation AND first seq0, future denied | `src/drupal-d2b/sender.mjs:sendSpool/ageGate`; `docs/CATALOG_NEXT_FULL_V1_CONTRACT.md §3` | stale/future and clock-drift tests | No seq0 on stale/unstarted/future fresh snapshot | Stale created run, if any, remains SENDING with no first attempt or ACK | DONE |
+| N4: same snapshot and bootstrap semantics unchanged | `src/drupal-d2b/sender.mjs:replacementBaseFromCurrent/ageGate`; unchanged sender bootstrap | `drupal-d2b-replacement.test.mjs`; `drupal-d2b.test.mjs` | Bootstrap on CURRENT denied, same accepted snapshot retains old semantics | Existing same-snapshot run-state semantics retained | DONE |
+| N5: signed exact retry, lost final ACK and aged resumed run | `src/drupal-d2b/sender.mjs:assertResumeState/sendSpool`; `src/drupal-d2b/run-state.mjs` unchanged | synthetic lost-final-response test; existing D2b sender / replay suites | Same immutable run, no new header/run; if receiver state disagrees, stop | Existing durable state and receiver replay unchanged | DONE |
+| N6: atomic receiver publication, stable IDs, correct changed commercial and stock | no receiver code edits; existing `src/catalog/ingest/production-full-coordinator.mjs`, `production-full-mapper.mjs` | Existing `catalog-ingest-e6a2.test.mjs`: `second replacement FULL preserves identities and publishes changed business data` | Receiver rejects stale CURRENT and bad metadata; no partial published generation | CURRENT/PREVIOUS/IdentityStore unchanged protocol | DONE |
+| N7: D2a read-only source and signed immutable spool | no exporter code edits; existing `apps/drupal-exporter/**` and D2b `verifySpool`; `docs/CATALOG_NEXT_FULL_V1_CONTRACT.md §1` | existing `drupal-d2b.test.mjs`, `catalog-ingest-d2b-authority.test.mjs`; D2a operator preflight before FULL | Never send unverified candidate/invalid provenance | No new source or catalog store | DONE |
+| N8: exact root/behavioral suite and exhaustive HEAVY review before merge | `docs/CATALOG_NEXT_FULL_V1_TRACEABILITY.md` and later SHA-256 verification manifest | root `npm test` plus sender+receiver focused check and immutable exact-tree review required | Merge denied until all mandatory checks and ZERO BLOCKERS | No production writes | IN PROGRESS |
+| N9: real FULL/Links A & B/off-host restore/owner GO | `docs/CATALOG_NEXT_FULL_V1_CONTRACT.md §4`, `docs/DRUPAL_EXPORT_D2B.md §901-1115` (unchanged) | Future authorized production operator gate; Phase 4 must be complete first | NO-GO if any missing production evidence | No live change in this campaign | DEFERRED: expressly outside Draft implementation and no owner production GO |
+| N10: periodic schedule and customer-facing AI | `docs/CATALOG_NEXT_FULL_V1_CONTRACT.md §§1,4`; D2b Future D3 gates | Future separate reviewed campaign and stock functional acceptance | Both main AI workflows OFF; no timer activated | None | DEFERRED: expressly excluded and owner GO required |
+
+## Current bounded evidence
+
+Synthetic local test set using existing `node:test` and `fast-check`:
+- fresh source → signed header with exact old bases → accepted new generation → exact terminal replay;
+- stale and future source refused before seq0; drift between state creation and seq0 refused;
+- regression/mixed/unknown/noncanonical base and wrong source epoch refused;
+- 80 seeded four-layer property samples (`seed=20261129`);
+- loss of final ACK, next invocation after TTL expiration resumes **exact same** signed run;
+- receiver existing second FULL test verifies generation swap, preserved canonical IDs, updated title/offer/stock.
+
+Development-test observations (isolated rehearsal, Node v24.20.0, 2026-11-29 UTC; **not** immutable final gate):
+- Focused sender, receiver protocol + replacement suites: 17/17 PASS.
+- Receiver's existing *second replacement FULL preserves identities and publishes changed business data*: 1/1 PASS.
+- Root `npm test` attempt with 240-second bound: storage validation PASS; root unit 1283/1283 PASS (0 fail); legacy characterization was interrupted by overall external timeout, resulting in **root command exit 124 / NOT PASS**. It is incorrect to count a timed-out root command as a PASS.
+- Separately rerun `npm run test:legacy`: 13/13 PASS; `npm run test:refactor`: 13/13 PASS. These runs do not override the required root `npm test` exit status.
+- Resolved `fast-check@4.10.2` from exact checked-in `package-lock.json` with `npm ci --ignore-scripts`. The test checkout has not been finalized as an immutable exact-HEAD required-verification environment.
+
+These are code-level/synthetic smoke tests, **not** a production or HEAVY independent zero-BLOCKER certificate. N8 remains IN PROGRESS pending a fresh exact-HEAD complete root `npm test` PASS and the frozen manifest, exhaustive independent review and zero open blockers. No claimed FULL production readiness without Phase 4 source stability and separate owner GO.
+
+## Review and deployment fence
+
+- One implementation campaign, pinned base, Draft PR; do not merge main into branch or repin in a moving review.
+- If final review becomes requested: first freeze required-verification manifest exact SHA-256; materialize fresh immutable HEAD/test inputs and lock-verified dependencies; run every applicable root and behavioral-owner suite, base diff check and exact reviews until ZERO BLOCKERS. No claim of final gate before that evidence.
+- Production source is undergoing Phase 4 image optimization on 2026-11-29. No queries, full export, disk cleanup, reconfiguration or deployment attempted by this campaign.
