@@ -3,9 +3,28 @@
 Status: EVIDENCE — operational/current-state record; not normative contract authority.
 Applies to: repository-wide operational and campaign state tracking.
 Supersedes: `docs/CURRENT_STATE.md` at campaign base `1b2545ac5189184b435a58f2e944fe83dafb99cc`, blob `757ce5ef9111643bcb07ad5ee7bafa8872c5f85d`.
-Last updated: 2026-11-29
+Last updated: 2026-11-30
 Owner: BabyPark
 Source of truth for operational facts: production runtime + verified repository evidence.
+
+## 2026-11-30 — PR #179 batch correction after R1
+
+The R1 review on HEAD `071c669c1d6980de64b507fd6b642bdd814fe729`
+reported two independent blockers: freshness admission and `created_at` used
+different clock reads during run creation, and a numeric final-ACK
+`generation_id` passed coercive regex validation. This Draft batch uses one
+creation timestamp for the freshness check and `created_at`, preserves the
+separate pre-seq0 freshness check, validates all durable run-state transitions
+before writing, and rejects non-string IDs/ACKs. Regression tests cover the
+30-minute boundary, malformed ACK values, preserved SENDING state, and exact
+final retry after a valid response.
+
+This entry records the correction scope, not a final gate result. Required
+verification, the new exact-tree exhaustive review, an independent HEAVY
+confirmation, and the final evidence bundle must still bind to the resulting
+HEAD/TREE/BASE and manifest before any owner merge decision. No merge,
+production FULL, production deployment, image optimization work, or AI workflow
+activation occurred in this batch.
 
 ## 2026-11-29 — Next-FULL V1 implementation review (Draft PR #179)
 

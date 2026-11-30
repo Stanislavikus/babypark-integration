@@ -204,6 +204,34 @@ test('new FULL rechecks freshness immediately before first seq0 and preserves si
   assert.equal(run.last_durably_acked_sequence, -1);
 });
 
+test('fresh replacement applies its creation freshness gate and created_at at one 30-minute boundary instant', async t => {
+  const f = fixture(); t.after(() => fs.rmSync(f.root, { recursive: true, force: true }));
+  const spool = verifySpool(f.spool, f.options);
+  const stateDir = path.join(f.root, 'creation-age-boundary');
+  const creationInstant = afterSnapshot(spool, 30 * 60 * 1000);
+  const seq0Instant = afterSnapshot(spool, 30 * 60 * 1000 + 1);
+  const samples = [afterSnapshot(spool), creationInstant, seq0Instant];
+  let clockReads = 0;
+  let sends = 0;
+  const client = {
+    async state() { return { status: 200, body: currentFor(spool,
+      older(spool.manifest.snapshot_watermark)) }; },
+    async full() { sends++; },
+  };
+  await assert.rejects(sendSpool({
+    ...opts(f, stateDir, client, afterSnapshot(spool)),
+    now: () => samples[Math.min(clockReads++, samples.length - 1)],
+  }), error => error.code === 'D2B_UNSENT_SPOOL_TOO_OLD');
+  const run = readRunState(stateDir, spool);
+  assert.equal(run.created_at, creationInstant.toISOString(),
+    'the inclusive 30-minute creation check and created_at use one instant');
+  assert.equal(run.first_seq0_attempt_started_at, null,
+    'the independent seq0 freshness gate still runs before recording attempt intent');
+  assert.equal(run.last_durably_acked_sequence, -1);
+  assert.equal(clockReads, 3, 'lock, one creation instant, then a separate seq0 instant');
+  assert.equal(sends, 0);
+});
+
 test('fresh FULL binds the final age gate and persisted seq0 start to one clock instant', async t => {
   const f = fixture(); t.after(() => fs.rmSync(f.root, { recursive: true, force: true }));
   const spool = verifySpool(f.spool, f.options);
@@ -212,8 +240,7 @@ test('fresh FULL binds the final age gate and persisted seq0 start to one clock 
   const laterMarker = afterSnapshot(spool, 30 * 60 * 1000 + 1);
   const samples = [
     afterSnapshot(spool), // sender lock
-    afterSnapshot(spool), // run-creation age gate
-    afterSnapshot(spool), // run created_at
+    afterSnapshot(spool), // run-creation gate and created_at share this instant
     checkedStart,          // final age gate and durable first-attempt instant
     laterMarker,           // a separate marker read would cross the deadline
     afterSnapshot(spool, 30 * 60 * 1000 + 2),
@@ -238,7 +265,7 @@ test('fresh FULL binds the final age gate and persisted seq0 start to one clock 
     now: () => samples[Math.min(clockReads++, samples.length - 1)],
   }), error => error.code === 'SYNTHETIC_SEND_STOP');
   assert.equal(sends, 1);
-  assert.equal(clockReads, 4, 'the attempt marker must not use a later clock read');
+  assert.equal(clockReads, 3, 'creation and seq0 each use one captured clock instant');
   assert.equal(readRunState(stateDir, spool).first_seq0_attempt_started_at,
     checkedStart.toISOString());
   assert.ok(laterMarker.getTime() > checkedStart.getTime());
@@ -443,6 +470,74 @@ test('lost final ACK on fresh FULL resumes exact frozen run after snapshot-age w
   assert.equal(after.run_id, before.run_id);
   assert.equal(after.run_digest, before.run_digest);
   assert.equal(after.transport_state, 'STATE_CONFIRMED');
+});
+
+for (const [label, generationId] of [
+  ['number', 123],
+  ['null', null],
+  ['object', {}],
+]) test(`malformed final ACK generation_id (${label}) is rejected before ACKED persistence and can resume`, async t => {
+  const f = fixture(); t.after(() => fs.rmSync(f.root, { recursive: true, force: true }));
+  const spool = verifySpool(f.spool, f.options);
+  const stateDir = path.join(f.root, `malformed-final-ack-${label}`);
+  const args = opts(f, stateDir, null, afterSnapshot(spool));
+  let current = currentFor(spool, older(spool.manifest.snapshot_watermark));
+  let malformed = true;
+  const finalBodies = [];
+  const client = {
+    async state() { return { status: 200, body: current }; },
+    async full(runId, seq, final, body) {
+      if (!final) return staged(runId, seq, body);
+      finalBodies.push(sha(body));
+      const run = readRunState(stateDir, spool);
+      current = {
+        ...current,
+        current_generation: 'g_valid',
+        layers: Object.fromEntries(LAYERS.map(layer => [layer, {
+          accepted_watermark: spool.manifest.snapshot_watermark,
+          need_full: false, need_reconcile: false,
+        }])),
+        accepted_run: {
+          run_id: runId, run_digest: run.run_digest,
+          final_seq: run.ordered_chunks.length + 1,
+          accepted_at: '2026-10-02T00:00:00.000Z',
+        },
+      };
+      return {
+        status: 200,
+        body: {
+          schema: 'bp.catalog.ingest-response/1',
+          status: 'ACKED',
+          ack: {
+            accepted: true,
+            generation_id: malformed ? generationId : 'g_valid',
+            layer: 'full',
+            run_id: runId,
+            run_digest: run.run_digest,
+            source_watermark: null,
+          },
+        },
+      };
+    },
+  };
+  args.client = client;
+  await assert.rejects(sendSpool(args),
+    error => error.code === 'D2B_FINAL_ACK_INVALID');
+  const before = readRunState(stateDir, spool);
+  assert.equal(before.transport_state, 'SENDING');
+  assert.equal(before.final_ack, null);
+  assert.equal(before.last_durably_acked_sequence, before.ordered_chunks.length);
+  assert.equal(finalBodies.length, 1);
+
+  malformed = false;
+  const resumed = await sendSpool(args);
+  assert.equal(resumed.status, 'STATE_CONFIRMED');
+  const after = readRunState(stateDir, spool);
+  assert.equal(after.run_id, before.run_id);
+  assert.equal(after.run_digest, before.run_digest);
+  assert.equal(after.transport_state, 'STATE_CONFIRMED');
+  assert.deepEqual(finalBodies, [finalBodies[0], finalBodies[0]],
+    'the receiver retry uses the same frozen final bytes');
 });
 
 test('ACKED retry with BACKUP_REQUIRED stays unconfirmed until recovery coverage clears', async t => {

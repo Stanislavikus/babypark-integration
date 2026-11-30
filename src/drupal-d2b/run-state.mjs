@@ -12,6 +12,8 @@ export const TRANSPORT_STATES = Object.freeze(['SENDING', 'ACKED', 'STATE_CONFIR
 const CATALOG_STATE_BLOCKERS = Object.freeze(['INGEST_DISABLED', 'BACKUP_REQUIRED', 'CAPACITY_BLOCKED']);
 const KEYS = ['schema','spool_manifest_sha256','run_id','kid','run_header_base64','run_header_sha256','ordered_chunks','first_seq0_attempt_started_at','last_durably_acked_sequence','trailer_base64','run_digest','transport_state','final_ack','post_ack_state','created_at','updated_at'];
 const HASH = /^[a-f0-9]{64}$/; const ID = /^[A-Za-z0-9_-]{1,64}$/;
+const isId = value => typeof value === 'string' && ID.test(value);
+const isHash = value => typeof value === 'string' && HASH.test(value);
 const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 const timestamp = date => date.toISOString();
 const LAYERS = ['taxonomy','content','commercial','stock'];
@@ -31,8 +33,8 @@ export function createRunState(spool, kid, {
   baseGenerationId = null,
   baseWatermarks = null,
 } = {}) {
-  if (!ID.test(kid)) fail('D2B_KID_INVALID', 'KID is invalid');
-  if (baseGenerationId !== null && !ID.test(baseGenerationId)) {
+  if (!isId(kid)) fail('D2B_KID_INVALID', 'KID is invalid');
+  if (baseGenerationId !== null && !isId(baseGenerationId)) {
     fail('D2B_REPLACEMENT_BASE_INVALID', 'Replacement FULL base generation is invalid');
   }
   if (baseGenerationId === null && baseWatermarks !== null) {
@@ -87,7 +89,7 @@ export function createRunState(spool, kid, {
 function iso(value) { return typeof value === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(value) && new Date(value).toISOString() === value; }
 function validateFinalAck(ack, state, spool) {
   const keys = ['accepted','generation_id','layer','run_id','run_digest','source_watermark'];
-  if (!exactKeys(ack, keys) || ack.accepted !== true || !ID.test(ack.generation_id || '') || ack.layer !== 'full' || ack.run_id !== state.run_id || ack.run_digest !== state.run_digest || ack.source_watermark !== null) fail('D2B_RUN_STATE_INVALID', 'Persisted final ACK is invalid');
+  if (!exactKeys(ack, keys) || ack.accepted !== true || !isId(ack.generation_id) || ack.layer !== 'full' || ack.run_id !== state.run_id || ack.run_digest !== state.run_digest || ack.source_watermark !== null) fail('D2B_RUN_STATE_INVALID', 'Persisted final ACK is invalid');
 }
 function validatePostAckState(value, state, spool) {
   const keys = ['schema','state','accepting_ingest','blockers','current_generation','source_epoch','published_identity_revision','accepted_run','layers'];
@@ -95,11 +97,14 @@ function validatePostAckState(value, state, spool) {
       !exactKeys(value.accepted_run, ['run_id','run_digest','final_seq','accepted_at']) || value.accepted_run.run_id !== state.run_id || value.accepted_run.run_digest !== state.run_digest || value.accepted_run.final_seq !== state.ordered_chunks.length + 1 || !iso(value.accepted_run.accepted_at) || !exactKeys(value.layers, LAYERS) || LAYERS.some(layer => !exactKeys(value.layers[layer], ['accepted_watermark','need_full','need_reconcile']) || value.layers[layer].accepted_watermark !== spool.manifest.snapshot_watermark || value.layers[layer].need_full !== false || value.layers[layer].need_reconcile !== false)) fail('D2B_RUN_STATE_INVALID', 'Persisted post-ACK state is invalid');
 }
 export function validateRunState(state, spool) {
-  if (!state || Object.keys(state).sort().join() !== [...KEYS].sort().join() || state.schema !== RUN_STATE_SCHEMA || state.spool_manifest_sha256 !== spool.spoolManifestSha256 || !ID.test(state.run_id || '') || !ID.test(state.kid || '') || !HASH.test(state.run_header_sha256 || '') || !HASH.test(state.run_digest || '') || !iso(state.created_at) || !iso(state.updated_at)) fail('D2B_RUN_STATE_INVALID', 'Run state shape or identity is invalid');
+  if (!state || Object.keys(state).sort().join() !== [...KEYS].sort().join() || state.schema !== RUN_STATE_SCHEMA || state.spool_manifest_sha256 !== spool.spoolManifestSha256 || !isId(state.run_id) || !isId(state.kid) || !isHash(state.run_header_sha256) || !isHash(state.run_digest) || !iso(state.created_at) || !iso(state.updated_at)) fail('D2B_RUN_STATE_INVALID', 'Run state shape or identity is invalid');
   let headerBytes, trailerBytes;
   try { headerBytes = Buffer.from(state.run_header_base64, 'base64'); trailerBytes = Buffer.from(state.trailer_base64, 'base64'); } catch { fail('D2B_RUN_STATE_INVALID', 'Frozen bytes are invalid'); }
   if (headerBytes.toString('base64') !== state.run_header_base64 || trailerBytes.toString('base64') !== state.trailer_base64 || hash(headerBytes) !== state.run_header_sha256) fail('D2B_RUN_STATE_INVALID', 'Frozen body encoding/hash is invalid');
   const header = parseRunHeader(headerBytes, { runId: state.run_id });
+  if (header.base_generation_id !== null && typeof header.base_generation_id !== 'string') {
+    fail('D2B_RUN_STATE_INVALID', 'Replacement base generation must be a string');
+  }
   const m = spool.manifest; const authority = header.publication_authority;
   const expectedLayers = LAYERS.map((layer, index) => ({
     base_watermark: header.base_generation_id === null
@@ -162,7 +167,8 @@ export function writeRunState(stateDir, state, { failpoint = null } = {}) {
   return state;
 }
 
-export function updateRunState(stateDir, state, changes, now = () => new Date()) {
+export function updateRunState(stateDir, state, changes, spool, now = () => new Date()) {
   const next = { ...state, ...changes, updated_at: timestamp(now()) };
+  validateRunState(next, spool);
   writeRunState(stateDir, next); return next;
 }
