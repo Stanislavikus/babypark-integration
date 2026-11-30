@@ -2,10 +2,66 @@
 
 Status: EVIDENCE — operational/current-state record; not normative contract authority.
 Applies to: repository-wide operational and campaign state tracking.
-Supersedes: `docs/CURRENT_STATE.md` at canonical main `a45a8644e05df2584a2b75f2a3b47446811ae984`.
-Last updated: 2026-11-28
+Supersedes: `docs/CURRENT_STATE.md` at campaign base `1b2545ac5189184b435a58f2e944fe83dafb99cc`, blob `757ce5ef9111643bcb07ad5ee7bafa8872c5f85d`.
+Last updated: 2026-11-30
 Owner: BabyPark
 Source of truth for operational facts: production runtime + verified repository evidence.
+
+## 2026-11-30 — PR #179 batch correction after R1
+
+The R1 review on HEAD `071c669c1d6980de64b507fd6b642bdd814fe729`
+reported two independent blockers: freshness admission and `created_at` used
+different clock reads during run creation, and a numeric final-ACK
+`generation_id` passed coercive regex validation. This Draft batch uses one
+creation timestamp for the freshness check and `created_at`, preserves the
+separate pre-seq0 freshness check, validates all durable run-state transitions
+before writing, and rejects non-string IDs/ACKs. Regression tests cover the
+30-minute boundary, malformed ACK values, preserved SENDING state, and exact
+final retry after a valid response.
+
+This entry records the correction scope, not a final gate result. Required
+verification, the new exact-tree exhaustive review, an independent HEAVY
+confirmation, and the final evidence bundle must still bind to the resulting
+HEAD/TREE/BASE and manifest before any owner merge decision. No merge,
+production FULL, production deployment, image optimization work, or AI workflow
+activation occurred in this batch.
+
+## 2026-11-29 — Next-FULL V1 implementation review (Draft PR #179)
+
+PR #179 is a bounded HEAVY implementation campaign on the exact base
+`1b2545ac5189184b435a58f2e944fe83dafb99cc`. It extends the existing signed D2b
+sender to allow a later manual replacement FULL only when its verified snapshot
+watermark is strictly newer than all four CURRENT layer watermarks. The historical
+same-snapshot behavior, signed run bytes, receiver CAS, identity mapping and
+CURRENT/PREVIOUS recovery remain in use.
+
+The first isolated final-tree HEAVY confirmation found a post-ACK recovery gate gap
+on HEAD `b4075970fcf4e79bd4ecc6ff7f770933eee1bac6`: after losing `/state`, an
+`ACKED` run could be marked `STATE_CONFIRMED` while `/state` contained
+`BACKUP_REQUIRED`. This Draft adds a fail-closed correction, regression coverage and
+traceability. Final tests and both HEAVY passes must bind to the corrected exact tree
+and manifest before any merge decision. No production FULL, Drupal load test,
+deployment, merge, or AI workflow activation occurred. Image Phase 4 was still in
+progress on `server2181`; this campaign does not authorize production work.
+
+A separate clean confirmation on HEAD `9216b8547fd334de1162c216a57c38faa0788e2b`
+identified three additional independent closure issues: the post-ACK validator
+accepted unknown/non-string blocker codes and inconsistent `accepting_ingest`, the
+N8 row used a nonterminal status label, and the alternatives scan lacked an exact
+UTC timestamp, per-area result matrix, and complete metadata. This bounded batch
+adds one shared fail-closed state validator and synthetic regressions, corrects the
+traceability status, and freezes a metadata-complete scan with its new SHA-256.
+Because the scan digest changed, the earlier owner `integrate` authorization must be
+rebound before merge. Final tests and both HEAVY reviews must use the same corrected
+HEAD/TREE/BASE and manifest; this record alone does not claim those checks passed.
+
+Final-tree inventory subsequently identified that a locally `STATE_CONFIRMED` run
+could take the accepted-run shortcut without rechecking the live generation, source
+epoch, layer watermarks, recovery blocker, or complete layer flags. The same pass
+also reproduced a race in the existing SIGKILL-after-build-commit test: the worker
+could advance to staging before the parent delivered SIGKILL. The bounded correction
+revalidates terminal ACK authority and makes the existing crash window deterministic;
+the exact final-tree tests and both independent HEAVY reviews remain required.
 
 ## 2026-11-28 — n8n stock installation complete (PRs #174–#176 merged)
 

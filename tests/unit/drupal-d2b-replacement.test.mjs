@@ -61,7 +61,7 @@ test('replacement sender rebuilds exact CURRENT snapshot with signed base', asyn
   };
   const result=await sendSpool({
     spoolPath:f.spool,config,verification:f.options,client,replacement:true,
-    now:()=>new Date('2026-10-02T10:44:00.000Z'),sleep:async()=>{}
+    now:()=>new Date(Number(BigInt(spool.manifest.snapshot_watermark)/1000n)+31*60*1000),sleep:async()=>{}
   });
   assert.equal(result.status,'STATE_CONFIRMED');
   assert.deepEqual(sent.map(x=>[x.seq,x.final]),[[0,false],[1,false],[2,true]]);
@@ -71,7 +71,7 @@ test('replacement sender rebuilds exact CURRENT snapshot with signed base', asyn
   assert.equal(header.base_generation_id,'g_old');
 });
 
-test('replacement sender rejects watermark mismatch before network send', async t => {
+test('replacement sender rejects partial watermark advance before network send', async t => {
   const f=fixture(); t.after(()=>fs.rmSync(f.root,{recursive:true,force:true}));
   const spool=verifySpool(f.spool,f.options);
   const current=currentFor(spool);
@@ -91,7 +91,7 @@ test('replacement sender rejects watermark mismatch before network send', async 
       now:()=>new Date('2026-10-02T10:44:00.000Z'),
       sleep:async()=>{}
     }),
-    error=>error.code==='D2B_REPLACEMENT_WATERMARK_MISMATCH'
+    error=>error.code==='D2B_REPLACEMENT_WATERMARK_PARTIAL_ADVANCE'
   );
   assert.equal(sends,0);
 });

@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { CatalogPublicationLock } from '../../src/catalog/sqlite/publication-lock.mjs';
 import { ReplayStore } from '../../src/catalog/ingest/replay-store.mjs';
@@ -21,7 +22,7 @@ writeFullChunk({
     return rows.length;
   },
   afterBuildCommit() {
-    process.stdout.write('FAILPOINT:after_build_commit\n');
-    setInterval(() => {}, 1000);
+    fs.writeSync(1, 'FAILPOINT:after_build_commit\n');
+    process.kill(process.pid, 'SIGSTOP');
   },
 });

@@ -10,7 +10,7 @@ import { phase0Records, phase1Records } from '../helpers/catalog-e6a1-fixture.mj
 import { createD2bFixture as fixture } from '../helpers/drupal-d2b-sender-fixture.mjs';
 import { verifySpool } from '../../src/drupal-d2b/spool.mjs';
 import { acquireSenderLock, breakStaleSenderLock, inspectSenderLock } from '../../src/drupal-d2b/spool-lock.mjs';
-import { createRunState, readRunState, stateFilePath, validateRunState, writeRunState } from '../../src/drupal-d2b/run-state.mjs';
+import { createRunState, readRunState, stateFilePath, updateRunState, validateRunState, writeRunState } from '../../src/drupal-d2b/run-state.mjs';
 import { sendSpool } from '../../src/drupal-d2b/sender.mjs';
 import { D2bClient } from '../../src/drupal-d2b/client.mjs';
 import { verifySignedRequest } from '../../src/catalog/ingest/auth.mjs';
@@ -103,6 +103,48 @@ test('terminal run state rejects corrupt final ACK and post-ACK state evidence',
   for(const final_ack of [{totally:'bogus'},{...evidence.final_ack,run_id:'other'},{...evidence.final_ack,source_watermark:spool.manifest.snapshot_watermark},{...evidence.final_ack,extra:true}]) assert.throws(()=>validateRunState({...acked,final_ack},spool),e=>e.code==='D2B_RUN_STATE_INVALID');
   const confirmed={...acked,transport_state:'STATE_CONFIRMED',post_ack_state:evidence.post_ack_state}; assert.doesNotThrow(()=>validateRunState(confirmed,spool));
   for(const post_ack_state of [{also:'bogus'},{...evidence.post_ack_state,current_generation:'other'},{...evidence.post_ack_state,extra:true}]) assert.throws(()=>validateRunState({...confirmed,post_ack_state},spool),e=>e.code==='D2B_RUN_STATE_INVALID');
+});
+
+test('run-state type validation rejects coercive IDs and validates before durable ACKED writes', t => {
+  const f = fixture(); t.after(() => fs.rmSync(f.root, { recursive: true, force: true }));
+  const spool = verifySpool(f.spool, f.options);
+  const run = createRunState(spool, 'kid', {
+    randomUUID: () => 'run',
+    now: () => new Date('2026-09-28T00:00:00.000Z'),
+  });
+  assert.throws(() => createRunState(spool, 123),
+    error => error.code === 'D2B_KID_INVALID');
+  assert.throws(() => validateRunState({ ...run, kid: 123 }, spool),
+    error => error.code === 'D2B_RUN_STATE_INVALID');
+  assert.throws(() => createRunState(spool, 'kid', {
+    baseGenerationId: 123,
+    baseWatermarks: Object.fromEntries(
+      ['taxonomy', 'content', 'commercial', 'stock'].map(layer => [layer, '1']),
+    ),
+  }), error => error.code === 'D2B_REPLACEMENT_BASE_INVALID');
+
+  const stateDir = path.join(f.root, 'strict-ack-write');
+  writeRunState(stateDir, run);
+  const finalSeq = run.ordered_chunks.length + 1;
+  const invalidAck = {
+    accepted: true,
+    generation_id: 123,
+    layer: 'full',
+    run_id: run.run_id,
+    run_digest: run.run_digest,
+    source_watermark: null,
+  };
+  assert.throws(() => updateRunState(stateDir, run, {
+    first_seq0_attempt_started_at: '2026-09-28T00:01:00.000Z',
+    last_durably_acked_sequence: finalSeq,
+    transport_state: 'ACKED',
+    final_ack: invalidAck,
+  }, spool, () => new Date('2026-09-28T00:02:00.000Z')),
+  error => error.code === 'D2B_RUN_STATE_INVALID');
+  const persisted = readRunState(stateDir, spool);
+  assert.equal(persisted.transport_state, 'SENDING');
+  assert.equal(persisted.final_ack, null);
+  assert.equal(persisted.last_durably_acked_sequence, -1);
 });
 
 test('run-state storage rejects symlink, public mode, and corrupt state file', t => {
