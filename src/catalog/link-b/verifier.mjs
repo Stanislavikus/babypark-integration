@@ -6,7 +6,7 @@ import { verifyFrozenSpoolArtifact, readVerifiedChunk } from '../../drupal-d2b/s
 import { validateAnomalyReport } from '../anomaly/report.mjs';
 
 export const LINK_B_REPORT_SCHEMA = 'bp.catalog.link-b-report/1';
-export const LINK_B_VERIFIER_VERSION = 1;
+export const LINK_B_VERIFIER_VERSION = 2;
 export const MAX_MISMATCH_DETAILS = 100;
 export const MAX_MISMATCH_BYTES = 48 * 1024;
 const STATUS = new Map([[1, 'IN_STOCK'], [2, 'EXPECTED'], [3, 'OUT_OF_STOCK'], [4, 'DISCONTINUED'], [5, 'MADE_TO_ORDER']]);
@@ -145,6 +145,102 @@ export function validateLinkBEvidenceEnvelope(acceptance, manifest) {
   return { reviewed: new Set(reviewed), resolved: new Set(resolved), missing: new Set(missing), selected: new Set(selectedGroups), scope: new Set([...reviewed, ...selectedGroups]) };
 }
 
+export class LinkBVariantStructureError extends Error {}
+
+const POLICY_V2_SCHEMA = 'bp.catalog.anomaly-publication-policy/2';
+const EXCLUSIONS_SCHEMA = 'bp.drupal.publication-exclusions/1';
+const AUTOMATIC_TYPE = 'SOURCE_PRODUCT_VARIANT_INVALID';
+const AUTOMATIC_CODES = new Set(['VARIANT_COMBINATION_INVALID', 'VARIANT_DEFAULT_INVALID']);
+const AUTOMATIC_MESSAGES = new Set(['Attribute metadata missing','Combination attribute not on product','Combination attribute set does not match product attribute set','Combination missing required product attribute','Option does not belong to declared attribute','Option metadata missing','Selected option not in product options','Product must have exactly one default variant']);
+const sortedStrings = values => [...values].sort();
+const isSortedUnique = values => Array.isArray(values) && new Set(values).size === values.length && equal(values, sortedStrings(values));
+const plainObject = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+const keysAre = (value, keys) => plainObject(value) && equal(Object.keys(value).sort(), [...keys].sort());
+const text = value => typeof value === 'string' && value.trim() !== '' && value === value.trim();
+
+// Deliberately narrow parser for the publication-policy/2 layout written by this
+// repository: block-style rules plus one-line JSON flow mappings for v2 sections.
+export function parseLinkBPublicationPolicy(source) {
+  if (typeof source !== 'string') throw new Error('publication policy must be UTF-8 text');
+  const doc = { rules: {} }; let section = null; let rule = null;
+  const json = value => { try { return JSON.parse(value); } catch { throw new Error('invalid publication policy JSON mapping'); } };
+  for (const original of source.split('\n')) {
+    if (/^\s*(#.*)?$/.test(original)) continue;
+    let match;
+    if ((match = /^(schema|unknown_action):\s*([A-Za-z0-9_./-]+)$/.exec(original))) { if (Object.hasOwn(doc, match[1])) throw new Error('duplicate publication policy key'); doc[match[1]] = match[2]; section = null; }
+    else if ((match = /^version:\s*([0-9]+)$/.exec(original))) { if (Object.hasOwn(doc, 'version')) throw new Error('duplicate publication policy key'); doc.version = Number(match[1]); section = null; }
+    else if (/^rules:$/.test(original)) { section = 'rules'; }
+    else if (/^automatic_quarantine:\s*\{\}$/.test(original)) { if (Object.hasOwn(doc, 'automatic_quarantine')) throw new Error('duplicate publication policy key'); doc.automatic_quarantine = {}; section = null; }
+    else if (/^automatic_quarantine:$/.test(original)) { if (Object.hasOwn(doc, 'automatic_quarantine')) throw new Error('duplicate publication policy key'); doc.automatic_quarantine = {}; section = 'automatic'; }
+    else if (/^reviewed_exclusions:\s*\[\]$/.test(original)) { if (Object.hasOwn(doc, 'reviewed_exclusions')) throw new Error('duplicate publication policy key'); doc.reviewed_exclusions = []; section = null; }
+    else if (/^reviewed_exclusions:$/.test(original)) { if (Object.hasOwn(doc, 'reviewed_exclusions')) throw new Error('duplicate publication policy key'); doc.reviewed_exclusions = []; section = 'reviewed'; }
+    else if (section === 'rules' && (match = /^  ([A-Z][A-Z0-9_]*):$/.exec(original))) { if (Object.hasOwn(doc.rules, match[1])) throw new Error('duplicate publication policy rule'); rule = match[1]; doc.rules[rule] = {}; }
+    else if (section === 'rules' && rule && (match = /^    action:\s*([A-Z_]+)$/.exec(original))) { if (Object.hasOwn(doc.rules[rule], 'action')) throw new Error('duplicate publication policy rule action'); doc.rules[rule].action = match[1]; }
+    else if (section === 'automatic' && (match = /^  ([A-Z][A-Z0-9_]*):\s*(\{.*\})$/.exec(original))) { if (Object.hasOwn(doc.automatic_quarantine, match[1])) throw new Error('duplicate automatic quarantine type'); doc.automatic_quarantine[match[1]] = json(match[2]); }
+    else if (section === 'reviewed' && (match = /^  - (\{.*\})$/.exec(original))) { doc.reviewed_exclusions.push(json(match[1])); }
+    else throw new Error('unsupported publication policy structure');
+  }
+  validateLinkBPublicationPolicy(doc);
+  return doc;
+}
+
+export function validateLinkBPublicationPolicy(doc) {
+  if (!keysAre(doc, ['schema', 'version', 'rules', 'unknown_action', 'automatic_quarantine', 'reviewed_exclusions']) || doc.schema !== POLICY_V2_SCHEMA || doc.version !== 2 || doc.unknown_action !== 'BLOCK_RUN') throw new Error('publication policy is not a valid policy/2 document');
+  for (const value of Object.values(doc.rules)) if (!keysAre(value, ['action']) || value.action !== 'QUARANTINE_SOURCE_PRODUCTS') throw new Error('publication policy rule is invalid');
+  for (const [type, value] of Object.entries(doc.automatic_quarantine)) {
+    if (type !== AUTOMATIC_TYPE || !keysAre(value, ['action', 'max_basis_points', 'max_products']) || value.action !== 'QUARANTINE_SOURCE_PRODUCTS' || !Number.isSafeInteger(value.max_products) || value.max_products < 1 || value.max_products > 1000 || !Number.isSafeInteger(value.max_basis_points) || value.max_basis_points < 1 || value.max_basis_points > 10000) throw new Error('automatic quarantine rule is invalid');
+  }
+  const products = new Set(), variants = new Set(), parents = new Set();
+  for (const entry of doc.reviewed_exclusions) {
+    const product = entry?.action === 'exclude_product';
+    if (!keysAre(entry, product ? ['action','expected_skus','native_product_id','reason','reviewed_source'] : ['action','expected_sku','native_product_id','native_variant_id','reason','reviewed_source'])) throw new Error('reviewed exclusion vocabulary is invalid');
+    if (!['exclude_product', 'exclude_variant'].includes(entry.action) || !/^[1-9][0-9]*$/.test(entry.native_product_id ?? '') || !text(entry.reason) || !text(entry.reviewed_source) || !entry.reviewed_source.startsWith('review:')) throw new Error('reviewed exclusion identity is invalid');
+    if (product) { if (!isSortedUnique(entry.expected_skus) || entry.expected_skus.length === 0 || entry.expected_skus.some(sku => !text(sku))) throw new Error('reviewed exclusion expected_skus are invalid'); if (products.has(entry.native_product_id)) throw new Error('duplicate reviewed product exclusion'); products.add(entry.native_product_id); }
+    else { if (!text(entry.expected_sku) || !text(entry.native_variant_id) || !entry.native_variant_id.startsWith(`${entry.native_product_id}|`)) throw new Error('reviewed variant exclusion is invalid'); if (variants.has(entry.native_variant_id)) throw new Error('duplicate reviewed variant exclusion'); variants.add(entry.native_variant_id); parents.add(entry.native_product_id); }
+  }
+  for (const id of parents) if (products.has(id)) throw new Error('reviewed exclusions overlap');
+}
+
+export function validateLinkBPublicationExclusions(manifest, policyBytes) {
+  const evidence = manifest.publication_exclusions;
+  if (evidence === undefined) {
+    if (policyBytes !== null && hash(policyBytes) !== manifest.anomaly_publication_policy_sha256) throw new Error('publication policy bytes do not match spool authority');
+    return null;
+  }
+  if (policyBytes === null) throw new Error('publication policy is required for a spool with publication exclusions');
+  if (hash(policyBytes) !== manifest.anomaly_publication_policy_sha256) throw new Error('publication policy bytes do not match spool authority');
+  const policy = parseLinkBPublicationPolicy(policyBytes.toString('utf8'));
+  if (!keysAre(evidence, ['automatic','automatic_limit','excluded_product_count','excluded_variant_count','reviewed','schema']) || evidence.schema !== EXCLUSIONS_SCHEMA) throw new Error('publication exclusions evidence shape is invalid');
+  if (!equal(evidence.reviewed, policy.reviewed_exclusions)) throw new Error('publication exclusions differ from the bound reviewed policy');
+  const rule = policy.automatic_quarantine[AUTOMATIC_TYPE];
+  if (!Array.isArray(evidence.automatic)) throw new Error('automatic quarantine evidence is invalid');
+  if (rule) {
+    if (!keysAre(evidence.automatic_limit, ['exported_product_groups','max_basis_points','max_products']) || evidence.automatic_limit.max_products !== rule.max_products || evidence.automatic_limit.max_basis_points !== rule.max_basis_points || !Number.isSafeInteger(evidence.automatic_limit.exported_product_groups) || evidence.automatic_limit.exported_product_groups < 0) throw new Error('automatic quarantine limit evidence differs from policy');
+  } else if (evidence.automatic_limit !== null || evidence.automatic.length) throw new Error('automatic quarantine evidence without a policy rule');
+  const reviewedProducts = new Set(policy.reviewed_exclusions.filter(e => e.action === 'exclude_product').map(e => e.native_product_id));
+  const reviewedParents = new Set(policy.reviewed_exclusions.filter(e => e.action === 'exclude_variant').map(e => e.native_product_id));
+  const automaticIds = [];
+  for (const entry of evidence.automatic) {
+    if (!keysAre(entry, ['anomaly_type','blocker_codes','blocker_messages','native_product_id']) || entry.anomaly_type !== AUTOMATIC_TYPE || !/^[1-9][0-9]*$/.test(entry.native_product_id ?? '') || !isSortedUnique(entry.blocker_codes) || !entry.blocker_codes.includes('VARIANT_COMBINATION_INVALID') || entry.blocker_codes.some(code => !AUTOMATIC_CODES.has(code)) || !isSortedUnique(entry.blocker_messages) || entry.blocker_messages.length === 0 || entry.blocker_messages.some(message => !AUTOMATIC_MESSAGES.has(message))) throw new Error('automatic quarantine entry is invalid');
+    if (reviewedProducts.has(entry.native_product_id) || reviewedParents.has(entry.native_product_id)) throw new Error('automatic quarantine overlaps a reviewed exclusion');
+    automaticIds.push(entry.native_product_id);
+  }
+  if (!equal(automaticIds, [...new Set(automaticIds)].sort((a, b) => Number(a) - Number(b)))) throw new Error('automatic quarantine entries must be unique and sorted');
+  if (rule) {
+    const groups = evidence.automatic_limit.exported_product_groups, count = automaticIds.length;
+    if (count > rule.max_products || count * 10000 > groups * rule.max_basis_points) throw new Error('automatic quarantine exceeds the bound policy limit');
+    const authorities = Number(manifest.authority_counts?.ru ?? NaN) + Number(manifest.authority_counts?.uk_fallback ?? NaN);
+    if (!Number.isSafeInteger(authorities) || groups < authorities + count + reviewedProducts.size) throw new Error('automatic quarantine group count does not reconcile with exported authorities');
+  }
+  if (evidence.excluded_product_count !== reviewedProducts.size + automaticIds.length || evidence.excluded_variant_count !== policy.reviewed_exclusions.length - reviewedProducts.size) throw new Error('publication exclusion counts do not reconcile');
+  return {
+    reviewed: policy.reviewed_exclusions,
+    automaticIds: new Set(automaticIds),
+    excludedProductIds: new Set([...reviewedProducts, ...automaticIds]),
+    excludedVariantIds: new Set(policy.reviewed_exclusions.filter(e => e.action === 'exclude_variant').map(e => e.native_variant_id)),
+  };
+}
+
 function chooseTranslations(nodes) {
   const byLang = index(nodes, 'language');
   const authorityLang = byLang.has('ru') ? 'ru' : byLang.has('uk') ? 'uk' : null;
@@ -159,7 +255,7 @@ function chooseTranslations(nodes) {
   return { authority, chosen };
 }
 
-function expectedProducts(acceptance, mappings, anomalyReport, envelope) {
+function expectedProducts(acceptance, mappings, anomalyReport, envelope, exclusions = null) {
   const raw = acceptance.raw; const nodesByGroup = new Map();
   for (const node of raw.nodes ?? []) { if (Number(node.status) !== 1) continue; const id = groupId(node); if (!nodesByGroup.has(id)) nodesByGroup.set(id, []); nodesByGroup.get(id).push(node); }
   const byNid = name => index(raw[name], 'entity_id');
@@ -173,7 +269,7 @@ function expectedProducts(acceptance, mappings, anomalyReport, envelope) {
   const active = new Set((raw.active_stores ?? []).map(row => asId(row.shop_id))); const stock = new Map();
   const stockDedupe = new Set();
   for (const row of raw.stock ?? []) { const key = normalizeLinkBSku(row.sku).sku_key, storeId=asId(row.shop_id ?? row.shop), dedupe=`${key}\0${storeId}`; if(stockDedupe.has(dedupe))throw new Error('duplicate normalized stock/store row'); stockDedupe.add(dedupe); if (!stock.has(key)) stock.set(key, []); if (active.has(storeId)) stock.get(key).push({ store_native_id: storeId, quantity: row.stock, source_updated_at: iso(acceptance.stock_sync_unix) }); }
-  const quarantined = new Set(); const variantEvidence=new Map();
+  const quarantined = new Set(); const variantEvidence=new Map(); const automaticVerified = new Set();
   const products = new Map();
   for (const [id, group] of nodesByGroup) {
     const { authority, chosen } = chooseTranslations(group); const authorityId = asId(authority.nid); const productUc = uc.get(authorityId); if (!productUc) throw new Error(`missing uc_product ${authorityId}`);
@@ -183,8 +279,8 @@ function expectedProducts(acceptance, mappings, anomalyReport, envelope) {
     const productAttrs = attrs.get(authorityId) ?? []; const kind = productAttrs.length ? 'CONFIGURABLE' : 'SIMPLE';
     const makeVariant = (pairs, sku, combination, isDefault, synthesized = false) => {
       const native_variant_id = kind === 'SIMPLE' ? `${id}|base` : linkBVariantId(id, pairs); const details = []; const prices = []; const weights = [];
-      const declaredAids=new Set(productAttrs.map(row=>Number(row.aid))), declaredOids=new Set((options.get(authorityId)??[]).map(row=>Number(row.oid))); if(pairs.size!==declaredAids.size||[...declaredAids].some(aid=>!pairs.has(aid)))throw new Error('invalid configurable attribute combination');
-      for (const [aid, oidText] of [...pairs].sort((a,b)=>a[0]-b[0])) { const oid = Number(oidText), a = attrMeta.get(aid), o = optionMeta.get(oid), po = (options.get(authorityId) ?? []).find(row => Number(row.oid) === oid); if(!declaredAids.has(aid)||!declaredOids.has(oid)||!a||(!o&&productAttrs.length!==1)||(o&&Number(o.aid)!==aid))throw new Error('invalid option/attribute relationship'); const detail = { attribute_id: asId(aid), attribute_name: a.name, option_id: asId(oid) }; if (o) detail.option_name = o.name; details.push(detail); prices.push(po?.price ?? '0.00000'); weights.push(Number(po?.weight)); }
+      const declaredAids=new Set(productAttrs.map(row=>Number(row.aid))), declaredOids=new Set((options.get(authorityId)??[]).map(row=>Number(row.oid))); if(pairs.size!==declaredAids.size||[...declaredAids].some(aid=>!pairs.has(aid)))throw new LinkBVariantStructureError('invalid configurable attribute combination');
+      for (const [aid, oidText] of [...pairs].sort((a,b)=>a[0]-b[0])) { const oid = Number(oidText), a = attrMeta.get(aid), o = optionMeta.get(oid), po = (options.get(authorityId) ?? []).find(row => Number(row.oid) === oid); if(!declaredAids.has(aid)||!declaredOids.has(oid)||!a||(!o&&productAttrs.length!==1)||(o&&Number(o.aid)!==aid))throw new LinkBVariantStructureError('invalid option/attribute relationship'); const detail = { attribute_id: asId(aid), attribute_name: a.name, option_id: asId(oid) }; if (o) detail.option_name = o.name; details.push(detail); prices.push(po?.price ?? '0.00000'); weights.push(Number(po?.weight)); }
       let availability;
       if (kind === 'SIMPLE') availability = STATUS.get(Number(statuses.get(authorityId)));
       else { const mapped = weights.map(weight => STATUS.get(weight)); const unique = new Set(mapped.filter(Boolean)); if(mapped.every(Boolean)&&unique.size===1)availability=mapped[0]; else if(synthesized&&unique.size===0&&STATUS.has(Number(statuses.get(authorityId))))availability=STATUS.get(Number(statuses.get(authorityId))); else throw new Error('invalid or mixed configurable status'); }
@@ -196,14 +292,33 @@ function expectedProducts(acceptance, mappings, anomalyReport, envelope) {
       variant.stock = (stock.get(normalizeLinkBSku(sku).sku_key) ?? []).slice().sort((a,b)=>Number(a.store_native_id)-Number(b.store_native_id)); return variant;
     };
     let variants;
-    if (kind === 'SIMPLE') variants = [makeVariant(new Map(), productUc.model, null, true)];
-    else { const defaults = new Map(productAttrs.map(row => [Number(row.aid), asId(row.default_option)])), defaultId = linkBVariantId(id, defaults); variants = (adjustments.get(authorityId) ?? []).map(row => { const pairs = parseLinkBCombination(row.combination); return makeVariant(pairs, row.model, row.combination, linkBVariantId(id, pairs) === defaultId); }); if (!variants.some(row => row.native_variant_id === defaultId)) variants.push(makeVariant(defaults, productUc.model, null, true, true)); variants.sort((a,b)=>a.native_variant_id.localeCompare(b.native_variant_id)); }
+    try {
+      if (kind === 'SIMPLE') variants = [makeVariant(new Map(), productUc.model, null, true)];
+      else { const defaults = new Map(productAttrs.map(row => [Number(row.aid), asId(row.default_option)])), defaultId = linkBVariantId(id, defaults); variants = (adjustments.get(authorityId) ?? []).map(row => { const pairs = parseLinkBCombination(row.combination); return makeVariant(pairs, row.model, row.combination, linkBVariantId(id, pairs) === defaultId); }); if (!variants.some(row => row.native_variant_id === defaultId)) variants.push(makeVariant(defaults, productUc.model, null, true, true)); variants.sort((a,b)=>a.native_variant_id.localeCompare(b.native_variant_id)); }
+    } catch (error) {
+      if (error instanceof LinkBVariantStructureError && exclusions?.automaticIds.has(id)) { quarantined.add(id); automaticVerified.add(id); continue; }
+      throw error;
+    }
+    if (exclusions?.automaticIds.has(id)) throw new Error(`automatic quarantine of ${id} has no reconstructed variant-structure defect`);
     const fields = providers.get(authorityId) ?? []; let brand; if (fields.length > 1) throw new Error('multiple brands'); if (fields.length === 1 && brandTerms.has(asId(fields[0].tid))) brand = asId(fields[0].tid);
     const authorityImages=(images.get(authorityId)??[]); if(authorityImages.some(row=>!String(row.uri).startsWith('public://')))throw new Error('unsupported image URI');
     const record = { schema: 'bp.catalog.full-record/2', type: 'product', phase: 1, provider: 'drupal', native_product_id: id, kind, product_type: authority.type, localized, categories: (memberships.get(authorityId) ?? []).map(row => { const native_category_id=categoryId.get(asId(row.tid)); if(!native_category_id)throw new Error('missing category reference'); return { native_category_id }; }), attributes: [], variants, images: authorityImages.sort((a,b)=>a.delta-b.delta||a.fid-b.fid).map(row => ({ native_image_id: `fid:${row.fid}:delta:${row.delta}`, url: `${acceptance.producer_inputs.public_files_url}/${row.uri.slice(9).split('/').map(encodeURIComponent).join('/')}`, position: row.delta, metadata: { fid: row.fid, uri: row.uri, alt: row.alt ?? null, title: row.title ?? null, width: row.width ?? null, height: row.height ?? null } })), updated_at: iso(Math.max(...chosen.map(row => Number(row.changed)))) };
     if (brand) record.brand_native_id = brand; products.set(id, record);
   }
   const collisionIndex=()=>{const out=new Map();for(const [productId,product]of products)for(const variant of product.variants){const evidence=variantEvidence.get(variant.native_variant_id),key=evidence.sku_key;if(!out.has(key))out.set(key,[]);out.get(key).push({...evidence,productId,variantId:variant.native_variant_id,isDefault:variant.is_default});}return out;};
+  for (const entry of exclusions?.reviewed ?? []) {
+    const productId = entry.native_product_id;
+    if (!envelope.reviewed.has(productId)) throw new Error('reviewed exclusion product is not represented by reviewed acceptance cases');
+    const product = products.get(productId);
+    if (!product) throw new Error(`reviewed exclusion target ${productId} is absent from retained source evidence`);
+    if (entry.action === 'exclude_product') {
+      if (!equal(product.variants.map(row => row.sku).sort(), entry.expected_skus)) throw new Error(`stale reviewed exclude_product ${productId}`);
+      products.delete(productId); quarantined.add(productId); continue;
+    }
+    const variant = product.variants.find(row => row.native_variant_id === entry.native_variant_id);
+    if (!variant || variant.sku !== entry.expected_sku || variant.is_default || product.variants.length < 2) throw new Error(`stale reviewed exclude_variant ${entry.native_variant_id}`);
+    product.variants = product.variants.filter(row => row.native_variant_id !== entry.native_variant_id);
+  }
   const before=collisionIndex();
   for(const mapping of mappings){const retainProduct=asId(mapping.retain_native_product_id??mapping.native_product_id),excludeProduct=asId(mapping.exclude_native_product_id??mapping.native_product_id);if(!envelope.reviewed.has(retainProduct)||!envelope.reviewed.has(excludeProduct))throw new Error('collision mapping products are not represented by reviewed acceptance cases');const entries=before.get(mapping.sku_key)??[];
     if(mapping.action==='exclude_product'){const exact=entries.filter(row=>[retainProduct,excludeProduct].includes(row.productId));if(entries.length!==2||exact.length!==2||new Set(exact.map(row=>row.productId)).size!==2)throw new Error('stale or wrong exclude_product collision mapping');products.delete(excludeProduct);}
@@ -223,7 +338,7 @@ function expectedProducts(acceptance, mappings, anomalyReport, envelope) {
   const parentRows=index(raw.category_hierarchy,'tid'); const parents=new Map();for(const [tid,rows]of parentRows){const unique=new Set(rows.map(row=>asId(row.parent)));if(unique.size>1)throw new Error('category term has multiple parents');parents.set(tid,[...unique][0]);}
   for (const [id, value] of categoryRows) { const resolvedParents=new Set(value.terms.map(term=>{const parentTid=parents.get(asId(term.tid))??'0';return parentTid==='0'?null:categoryId.get(parentTid);}));if(resolvedParents.size>1)throw new Error('category parent conflict');const parent=[...resolvedParents][0];dimensions.set(`category\0${id}`, { schema: 'bp.catalog.full-record/2', type: 'category', phase: 0, provider: 'drupal', native_category_id: id, parent_native_category_id: parent, localized_names: value.names }); }
   const categoryParent=new Map([...dimensions.values()].filter(row=>row.type==='category').map(row=>[row.native_category_id,row.parent_native_category_id]));for(const start of categoryParent.keys()){const seen=new Set();let at=start;while(at!==null&&categoryParent.has(at)){if(seen.has(at))throw new Error('category hierarchy cycle');seen.add(at);at=categoryParent.get(at);}}
-  return { products, dimensions, quarantined };
+  return { products, dimensions, quarantined, automaticVerified };
 }
 
 function addMismatch(state, mismatch) {
@@ -245,9 +360,9 @@ function validateWorkRoot(workRoot,spoolPath){
 }
 function atomicReport(file,report){const temp=`${file}.tmp.${process.pid}`;if(fs.existsSync(temp))fail('LINK_B_WORK_PATH_UNSAFE','report temporary path exists');const fd=fs.openSync(temp,'wx',0o600);try{fs.writeFileSync(fd,`${JSON.stringify(report,null,2)}\n`);fs.fsyncSync(fd);}finally{fs.closeSync(fd);}if(fs.existsSync(file)){const stat=fs.lstatSync(file);if(stat.isSymbolicLink()||!stat.isFile())fail('LINK_B_WORK_PATH_UNSAFE','existing report is unsafe');}fs.renameSync(temp,file);const d=fs.openSync(path.dirname(file),'r');try{fs.fsyncSync(d);}finally{fs.closeSync(d);}}
 
-export function verifyLinkB({ spoolPath, collisionConfigPath, workRoot, now = () => new Date() }) {
+export function verifyLinkB({ spoolPath, collisionConfigPath, publicationPolicyPath = null, workRoot, now = () => new Date() }) {
   const started = now();
-  if (![spoolPath, collisionConfigPath, workRoot].every(value=>typeof value==='string'&&path.isAbsolute(value))) throw new Error('Link B paths must be absolute');
+  if (![spoolPath, collisionConfigPath, workRoot].every(value=>typeof value==='string'&&path.isAbsolute(value)) || (publicationPolicyPath !== null && (typeof publicationPolicyPath !== 'string' || !path.isAbsolute(publicationPolicyPath)))) throw new Error('Link B paths must be absolute');
   const workingDirectory=validateWorkRoot(workRoot,spoolPath);
   const frozen = verifyFrozenSpoolArtifact(spoolPath); const collisionBytes = fs.readFileSync(collisionConfigPath); const collisionHash = hash(collisionBytes);
   if (collisionHash !== frozen.manifest.collision_config_sha256) throw new Error('collision config bytes do not match spool authority');
@@ -255,16 +370,18 @@ export function verifyLinkB({ spoolPath, collisionConfigPath, workRoot, now = ()
   const envelope=validateLinkBEvidenceEnvelope(acceptance,frozen.manifest);
   validateAnomalyReport(frozen.anomalyReport);
   for(const [field,want]of Object.entries({provider:frozen.manifest.provider,source_epoch:frozen.manifest.source_epoch,snapshot_watermark:frozen.manifest.snapshot_watermark,collision_config_sha256:frozen.manifest.collision_config_sha256,anomaly_publication_policy_sha256:frozen.manifest.anomaly_publication_policy_sha256}))if(frozen.anomalyReport[field]!==want)throw new Error(`anomaly report ${field} cross-link mismatch`);
+  const exclusions = validateLinkBPublicationExclusions(frozen.manifest, publicationPolicyPath === null ? null : fs.readFileSync(publicationPolicyPath));
   const vars = new Map((acceptance.raw.drupal_variables ?? []).map(row => [row.name, Buffer.from(row.value_base64, 'base64')]));
   const code = parseLinkBPhpVariable(vars.get('uc_currency_code'), 'string'); const precisionText = parseLinkBPhpVariable(vars.get('uc_currency_prec'), 'string'); const sync = parseLinkBPhpVariable(vars.get('babypark_sync_stock_time_sync'), 'integer');
   if (code !== acceptance.producer_inputs.source_currency.code || Number(precisionText) !== acceptance.producer_inputs.source_currency.precision || sync !== acceptance.stock_sync_unix) throw new Error('raw Drupal variables disagree with bound parsed values');
-  const mismatches = { count: 0, details: [], truncated: false };let expected={products:new Map(),dimensions:new Map()};try{expected=expectedProducts(acceptance,mappings,frozen.anomalyReport,envelope);}catch(error){addMismatch(mismatches,{code:'LINK_B_SOURCE_STATE_INVALID',message:error.message});} const seen = new Set(); const seenDimensions = new Set(); let checkedRows = 0;
+  const mismatches = { count: 0, details: [], truncated: false };let expected={products:new Map(),dimensions:new Map()};try{expected=expectedProducts(acceptance,mappings,frozen.anomalyReport,envelope,exclusions);}catch(error){addMismatch(mismatches,{code:'LINK_B_SOURCE_STATE_INVALID',message:error.message});} const seen = new Set(); const seenDimensions = new Set(); let checkedRows = 0;
   const quarantined = new Set(frozen.anomalyReport.anomalies?.flatMap(row => row.isolation?.affected_native_product_ids ?? []).map(asId));
-  for (const chunk of frozen.chunks) { const body = readVerifiedChunk(frozen, chunk); const parsed = JSON.parse(body); for (const row of parsed.rows) { checkedRows++; if (row.type !== 'product') { if(row.type==='attribute_definition'){addMismatch(mismatches,{code:'LINK_B_ATTRIBUTE_DEFINITION_FORBIDDEN',native_attribute_id:row.native_attribute_id});continue;} const native = row.native_brand_id ?? row.native_store_id ?? row.native_category_id; const key = `${row.type}\0${native}`,exhaustive=row.type==='store'||row.type==='category'; if(exhaustive||expected.dimensions.has(key)){if(seenDimensions.has(key))addMismatch(mismatches,{code:'LINK_B_DUPLICATE_DIMENSION',key});seenDimensions.add(key);if(!expected.dimensions.has(key))addMismatch(mismatches,{code:'LINK_B_UNEXPECTED_DIMENSION',type:row.type,native_id:asId(native)});else if (!equal(row, expected.dimensions.get(key))) addMismatch(mismatches, { code: 'LINK_B_DIMENSION_MISMATCH', type: row.type, native_id: asId(native), expected: expected.dimensions.get(key), actual: row });} continue; } const id = asId(row.native_product_id);if(row.product_type==='product_kit'||row.kind==='KIT'){addMismatch(mismatches,{code:'LINK_B_PRODUCT_KIT_FORBIDDEN',native_product_id:id});continue;} if(seen.has(id)){addMismatch(mismatches,{code:'LINK_B_DUPLICATE_SELECTED_PRODUCT',native_product_id:id});continue;} if(envelope.scope.has(id))seen.add(id); if (quarantined.has(id)) addMismatch(mismatches, { code: 'LINK_B_QUARANTINE_LEAK', native_product_id: id }); if (!expected.products.has(id)) {if(envelope.scope.has(id))addMismatch(mismatches,{code:'LINK_B_UNEXPECTED_SELECTED_PRODUCT',native_product_id:id});continue;} const wanted = expected.products.get(id); if (!equal(row, wanted)) addMismatch(mismatches, { code: 'LINK_B_PROJECTION_MISMATCH', native_product_id: id, expected: wanted, actual: row }); } }
+  for (const id of exclusions?.excludedProductIds ?? []) quarantined.add(id);
+  for (const chunk of frozen.chunks) { const body = readVerifiedChunk(frozen, chunk); const parsed = JSON.parse(body); for (const row of parsed.rows) { checkedRows++; if (row.type !== 'product') { if(row.type==='attribute_definition'){addMismatch(mismatches,{code:'LINK_B_ATTRIBUTE_DEFINITION_FORBIDDEN',native_attribute_id:row.native_attribute_id});continue;} const native = row.native_brand_id ?? row.native_store_id ?? row.native_category_id; const key = `${row.type}\0${native}`,exhaustive=row.type==='store'||row.type==='category'; if(exhaustive||expected.dimensions.has(key)){if(seenDimensions.has(key))addMismatch(mismatches,{code:'LINK_B_DUPLICATE_DIMENSION',key});seenDimensions.add(key);if(!expected.dimensions.has(key))addMismatch(mismatches,{code:'LINK_B_UNEXPECTED_DIMENSION',type:row.type,native_id:asId(native)});else if (!equal(row, expected.dimensions.get(key))) addMismatch(mismatches, { code: 'LINK_B_DIMENSION_MISMATCH', type: row.type, native_id: asId(native), expected: expected.dimensions.get(key), actual: row });} continue; } const id = asId(row.native_product_id);if(row.product_type==='product_kit'||row.kind==='KIT'){addMismatch(mismatches,{code:'LINK_B_PRODUCT_KIT_FORBIDDEN',native_product_id:id});continue;} if(seen.has(id)){addMismatch(mismatches,{code:'LINK_B_DUPLICATE_SELECTED_PRODUCT',native_product_id:id});continue;} if(envelope.scope.has(id))seen.add(id); if (quarantined.has(id)) addMismatch(mismatches, { code: 'LINK_B_QUARANTINE_LEAK', native_product_id: id }); if (exclusions) for (const variant of row.variants ?? []) if (exclusions.excludedVariantIds.has(asId(variant.native_variant_id))) addMismatch(mismatches, { code: 'LINK_B_EXCLUSION_LEAK', native_variant_id: asId(variant.native_variant_id) }); if (!expected.products.has(id)) {if(envelope.scope.has(id))addMismatch(mismatches,{code:'LINK_B_UNEXPECTED_SELECTED_PRODUCT',native_product_id:id});continue;} const wanted = expected.products.get(id); if (!equal(row, wanted)) addMismatch(mismatches, { code: 'LINK_B_PROJECTION_MISMATCH', native_product_id: id, expected: wanted, actual: row }); } }
   for (const id of expected.products.keys()) if (!quarantined.has(id) && !seen.has(id)) addMismatch(mismatches, { code: 'LINK_B_PRODUCT_MISSING', native_product_id: id });
   for (const key of expected.dimensions.keys()) if (!seenDimensions.has(key)) addMismatch(mismatches, { code: 'LINK_B_DIMENSION_MISSING', key });
   for (const id of quarantined) if (seen.has(id)) addMismatch(mismatches, { code: 'LINK_B_QUARANTINE_LEAK', native_product_id: id });
   const completed = now(); const selection = acceptance.selection;
-  const report = { schema: LINK_B_REPORT_SCHEMA, version: 1, status: mismatches.count ? 'FAIL' : 'PASS', spool_manifest_sha256: frozen.spoolManifestSha256, source_acceptance_sha256: frozen.manifest.source_acceptance_sha256, anomaly_report_sha256: frozen.manifest.anomaly_report_sha256, collision_config_sha256: collisionHash, source_epoch: frozen.manifest.source_epoch, snapshot_watermark: frozen.manifest.snapshot_watermark, stock_sync_unix: acceptance.stock_sync_unix, producer_inputs: acceptance.producer_inputs, selection: { reviewed: selection.reviewed_product_group_ids?.length ?? 0, resolved: selection.resolved_reviewed_product_group_ids?.length ?? 0, missing: selection.missing_reviewed_product_group_ids?.length ?? 0, deterministic: selection.deterministic_product_ids?.length ?? 0, high_cardinality: selection.high_cardinality_product_ids?.length ?? 0, selected_product_group_ids: selection.selected_product_group_ids ?? [], expanded_selected_node_ids: selection.expanded_selected_node_ids ?? selection.selected_product_ids ?? [] }, checked_projection_counts: { canonical_rows: checkedRows, expected_products: expected.products.size, seen_products: seen.size, expected_dimensions: expected.dimensions.size, seen_dimensions: seenDimensions.size, quarantined_products: quarantined.size }, mismatch_count: mismatches.count, mismatches: mismatches.details, mismatches_truncated: mismatches.truncated, started_at: started.toISOString(), completed_at: completed.toISOString(), duration_ms: Math.max(0, completed.getTime() - started.getTime()), verifier_version: LINK_B_VERIFIER_VERSION };
+  const report = { schema: LINK_B_REPORT_SCHEMA, version: 1, status: mismatches.count ? 'FAIL' : 'PASS', spool_manifest_sha256: frozen.spoolManifestSha256, source_acceptance_sha256: frozen.manifest.source_acceptance_sha256, anomaly_report_sha256: frozen.manifest.anomaly_report_sha256, collision_config_sha256: collisionHash, source_epoch: frozen.manifest.source_epoch, snapshot_watermark: frozen.manifest.snapshot_watermark, stock_sync_unix: acceptance.stock_sync_unix, producer_inputs: acceptance.producer_inputs, selection: { reviewed: selection.reviewed_product_group_ids?.length ?? 0, resolved: selection.resolved_reviewed_product_group_ids?.length ?? 0, missing: selection.missing_reviewed_product_group_ids?.length ?? 0, deterministic: selection.deterministic_product_ids?.length ?? 0, high_cardinality: selection.high_cardinality_product_ids?.length ?? 0, selected_product_group_ids: selection.selected_product_group_ids ?? [], expanded_selected_node_ids: selection.expanded_selected_node_ids ?? selection.selected_product_ids ?? [] }, checked_projection_counts: { canonical_rows: checkedRows, expected_products: expected.products.size, seen_products: seen.size, expected_dimensions: expected.dimensions.size, seen_dimensions: seenDimensions.size, quarantined_products: quarantined.size }, ...(exclusions ? { publication_exclusions: { publication_policy_sha256: frozen.manifest.anomaly_publication_policy_sha256, reviewed: exclusions.reviewed.length, automatic: exclusions.automaticIds.size, automatic_verified_in_scope: expected.automaticVerified?.size ?? 0 } } : {}), mismatch_count: mismatches.count, mismatches: mismatches.details, mismatches_truncated: mismatches.truncated, started_at: started.toISOString(), completed_at: completed.toISOString(), duration_ms: Math.max(0, completed.getTime() - started.getTime()), verifier_version: LINK_B_VERIFIER_VERSION };
   atomicReport(path.join(workingDirectory,'link-b-report.json'),report); return report;
 }

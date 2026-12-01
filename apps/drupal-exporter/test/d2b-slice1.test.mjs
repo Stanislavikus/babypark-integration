@@ -338,7 +338,18 @@ test('checked-in source acceptance cases cover all reviewed mapping product grou
     [...unresolved.native_product_ids].sort((a, b) => Number(a) - Number(b)),
     ['12605', '79252', '118670', '139026'].sort((a, b) => Number(a) - Number(b))
   );
-  assert.equal(cases.native_product_ids.length, 26);
+  const exclusions = cases.cases.find(entry => entry.id === 'reviewed-publication-exclusions-20261201');
+  assert.ok(exclusions);
+  const policyText = fs.readFileSync(path.join(root, 'config/catalog-anomalies/publication-policy.yaml'), 'utf8');
+  const policyTargets = [...new Set(policyText.split('\n')
+    .filter(line => line.startsWith('  - {'))
+    .map(line => JSON.parse(line.slice(4)).native_product_id))];
+  assert.deepEqual(
+    [...exclusions.native_product_ids].sort((a, b) => Number(a) - Number(b)),
+    policyTargets.sort((a, b) => Number(a) - Number(b))
+  );
+  assert.equal(cases.cases.length, 3);
+  assert.equal(cases.native_product_ids.length, 26 + policyTargets.length);
 });
 
 test('source acceptance preserves reviewed historical group that disappeared from current source', async () => {

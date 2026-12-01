@@ -31,6 +31,8 @@ export const BLOCKER_CODES = Object.freeze({
   DISK_SPACE_LOW: 'DISK_SPACE_LOW',
   DISK_PATH_MISSING: 'DISK_PATH_MISSING',
   DISK_PATH_NOT_DIRECTORY: 'DISK_PATH_NOT_DIRECTORY',
+  PUBLICATION_EXCLUSION_STALE: 'PUBLICATION_EXCLUSION_STALE',
+  AUTOMATIC_QUARANTINE_LIMIT_EXCEEDED: 'AUTOMATIC_QUARANTINE_LIMIT_EXCEEDED',
 });
 
 export class Blocker {
@@ -65,6 +67,12 @@ export class BlockerCollection {
 
   hasBlockers() {
     return this.blockers.length > 0;
+  }
+
+  removeWhere(predicate) {
+    const removed = this.blockers.filter(predicate);
+    this.blockers = this.blockers.filter(blocker => !predicate(blocker));
+    return removed;
   }
 
   sortBlockers() {

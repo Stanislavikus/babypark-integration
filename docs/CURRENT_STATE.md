@@ -3,9 +3,36 @@
 Status: EVIDENCE — operational/current-state record; not normative contract authority.
 Applies to: repository-wide operational and campaign state tracking.
 Supersedes: `docs/CURRENT_STATE.md` at campaign base `1b2545ac5189184b435a58f2e944fe83dafb99cc`, blob `757ce5ef9111643bcb07ad5ee7bafa8872c5f85d`.
-Last updated: 2026-11-30
+Last updated: 2026-12-01
 Owner: BabyPark
 Source of truth for operational facts: production runtime + verified repository evidence.
+
+## 2026-12-01 — Product-scoped isolation Phase 1 (Draft PR #180)
+
+Production trigger (2026-12-01): the first FRESH replacement FULL after PR #179
+(exporter release `20261130T130000Z-6a139fc`, spool `snapshot-1796159842903913`,
+run `18b23558_2517_422a_b10a_85e57c888582`) was rejected at seq 22 by CatalogService
+`FULL_MAPPER_IDENTITY_CONFLICT`. CURRENT stayed `g_bcd3c2836b25ab4252f8f5510c769f260e0597092fea8aff`
+(`/health` CURRENT, `accepting_ingest=true`, no blockers). 67 identity conflicts: 29
+products deleted and re-created in Drupal under new node IDs with the same SKUs, and 4
+non-default variants of 3 products with changed SKUs. An earlier spool on the same day
+was blocked by a deleted Ubercart option; the Drupal data was restored separately
+(Drupal handbook release `20261201-catalog-option-37944-restore-fresh-full.md`).
+
+This campaign (HEAVY) adds, per owner-approved Phase 1:
+- publication policy v2 with capped automatic quarantine of variant-structure defects
+  (20 products / 50 basis points) and 33 reviewed exclusions (list A);
+- manifest evidence `publication_exclusions`, Link B verification (`verifier_version` 2,
+  `--publication-policy`), list A targets as reviewed acceptance cases;
+- read-only `scripts/catalog-identity-precheck.mjs` against IdentityStore.
+
+The deployed CatalogService/Link A release is unchanged by design. After merge nothing is
+deployed automatically. NEXT STEP after merge (each needs its own owner GO): build the
+exporter release from the merge commit, stage it read-only on the CatalogService host
+for the pre-check, covering recovery backup + `identity-set-config-hash` for the new
+policy digest, then spool → pre-check → `replace` within 30 minutes, post-ACK recovery
+set, Link A, Link B with `--publication-policy`, owner acceptance. Phase 2 (identity
+rebind / reviewed SKU rename) follows after launch.
 
 ## 2026-11-30 — PR #179 batch correction after R1
 

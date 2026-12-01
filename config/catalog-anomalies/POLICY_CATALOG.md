@@ -1,7 +1,9 @@
 # Policy Catalog
 
-Status: AGREED ARCHITECTURE / NOT YET EXECUTABLE
-Last verified: 2026-09-27
+Status: EVIDENCE — agreed architecture catalog; executable rules live in `publication-policy.yaml` and `docs/CATALOG_ANOMALY_RUNTIME_V1.md`
+Applies to: BabyPark catalog anomaly governance
+Supersedes: none
+Last verified: 2026-09-27; P-10/P-11 added 2026-12-01
 
 This file lists the durable BabyPark anomaly policies agreed before implementation.
 Future machine-readable policy files must preserve these semantics unless a reviewed
@@ -180,3 +182,24 @@ Every administrator-approved resolution/rule must record:
 - rollback/reopen path.
 
 Never silently learn global behavior from one content-manager click.
+
+## P-10 — Product-scoped source variant defect (executable since policy v2)
+
+Condition: a product's only blockers are Ubercart variant-structure defects (option or
+attribute metadata missing, combination not matching declared attributes, and the
+derived missing default variant).
+
+Behavior: quarantine the whole product group from the generation (no partial or guessed
+variant set), keep every other product publishing; stop the whole run when more than the
+policy limit (production: 20 products or 0.5 % of exported groups) would be quarantined.
+Fix in the source system; the product returns automatically on the next FULL.
+
+## P-11 — Reviewed identity hold (executable since policy v2)
+
+Condition: a product was re-created under a new native ID with the SKUs of a deleted
+product, or an existing variant changed SKU, so canonical identity would be violated.
+
+Behavior: an owner-reviewed exclusion bound to the exact native IDs and SKUs keeps the
+product (or only the non-default variant) out of the generation until the identity is
+resolved. A stale entry stops the run. Resolution (rebind / reviewed SKU rename) is a
+separate later phase and removes the entry through a reviewed release.
