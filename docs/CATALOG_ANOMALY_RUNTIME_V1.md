@@ -597,4 +597,3 @@ Identity conflicts are **not** automatically quarantined in Phase 1. They are fo
 before seq0 by the read-only `scripts/catalog-identity-precheck.mjs` against the
 authoritative IdentityStore and resolved by a reviewed exclusion or by the later
 identity-resolution phase.
-
