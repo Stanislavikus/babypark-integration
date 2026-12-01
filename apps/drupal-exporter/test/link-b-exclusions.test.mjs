@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { runExportPipeline } from '../src/export/pipeline.mjs';
 import { verifyLinkB } from '../../../src/catalog/link-b/verifier.mjs';
 import {
@@ -14,6 +16,7 @@ import {
   publicationPolicyV2Text,
 } from './helpers/fixture-builder.mjs';
 
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const sha = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 const writePrivate = (file, bytes) => fs.writeFileSync(file, bytes, { mode: 0o600 });
 const REVIEWED = 'review:test';
@@ -189,4 +192,22 @@ test('v1 spools without exclusion evidence keep passing without a policy argumen
   const report = verifyLinkB({ spoolPath: ready, collisionConfigPath: config.collisionConfigPath, workRoot: work });
   assert.equal(report.status, 'PASS', JSON.stringify(report.mismatches));
   assert.equal(report.publication_exclusions, undefined);
+});
+
+test('Link B CLI accepts --publication-policy and requires it for exclusion spools', async t => {
+  const policyText = publicationPolicyV2Text({ reviewed: [productEntry] });
+  const { config, ready, work } = await exportSpool(t, { policyText, dataset: mergeDatasets(fillerProducts(2), simpleProduct({ nid: 700, model: 'HELD-700' })) });
+  rebind(ready, { reviewedGroups: ['700'] });
+  const cli = args => spawnSync(process.execPath, [path.join(REPO_ROOT, 'scripts/catalog-link-b.mjs'), ...args], { encoding: 'utf8' });
+  const base = [`--spool=${ready}`, `--collision-config=${config.collisionConfigPath}`, `--work-root=${work}`];
+  const ok = cli([...base, `--publication-policy=${config.anomalyPublicationPolicyPath}`]);
+  assert.equal(ok.status, 0, ok.stdout);
+  const report = JSON.parse(ok.stdout);
+  assert.equal(report.status, 'PASS');
+  assert.equal(report.publication_exclusions.reviewed, 1);
+  const missing = cli(base);
+  assert.equal(missing.status, 2);
+  assert.match(JSON.parse(missing.stdout).error, /publication policy is required/);
+  const relative = cli([...base, '--publication-policy=relative.yaml']);
+  assert.equal(relative.status, 2);
 });
