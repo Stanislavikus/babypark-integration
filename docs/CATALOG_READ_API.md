@@ -16,13 +16,17 @@ freshness verdict, or rule about what may be said to a customer.
 - `GET /health` → `{ "ok": true }` (no auth, no data).
 - `POST /api/catalog/read/v1/<operation>` with `Authorization: Bearer <token>` and a JSON object body:
   - `status` — no arguments;
-  - `searchProducts` — `query`, `language`, `limit` (default 5, max 10). Returned as a navigation
-    projection only: `product_id`, `title`, `url`, `brand` per result plus `query`, `match_mode`,
-    `count`, `exact_match_filtered`. No prices, availability, quantities, offers or provenance;
+  - `searchProducts` — `query`, `language`, `limit` (default 5, clamped to 10). Returned as a
+    navigation projection only: `product_id`, `title`, `url`, `brand` per result plus `query` and
+    `count`. No prices, availability, quantities, offers, provenance or match mode; a filtered exact
+    SKU looks the same as an unknown one. Result membership follows the existing CatalogService
+    default sellable filter and is not an availability fact;
   - `getProductPriceFact`, `getAvailableVariantsFact`, `getVariantPriceListFact` — `productId`.
-    These are the existing frozen Slice B1 fact methods (`docs/CATALOG_FACTUAL_CONTRACTS.md`),
-    returned unchanged with their own `FACT` / `UNANSWERABLE` / `NOT_FOUND` status and reason.
-  Unknown arguments are dropped; any other operation → 404.
+    These are the existing Slice B1 fact methods (semantics: normative `docs/AI_FIRST_LINE_DESIGN.md`;
+    description: `docs/CATALOG_FACTUAL_CONTRACTS.md`; proof: their unit tests), returned unchanged
+    with their own `FACT` / `UNANSWERABLE` / `NOT_FOUND` status and reason.
+  Any argument outside the operation's exact set → 400 `READ_API_ARGUMENT_UNKNOWN` (never dropped);
+  any other operation → 404.
 - Success: `{ ok, operation, catalog, data }`. `data` is the method result without its raw
   `catalog` metadata; `catalog` is a projection of the same existing fields (`generation_id`,
   `sealed_at`, per layer `accepted_watermark`, `freshness_state`, `need_full`, `need_reconcile`).
@@ -30,9 +34,12 @@ freshness verdict, or rule about what may be said to a customer.
   `CATALOG_*` codes); 503 with the code for any other CatalogService condition (for example
   `CATALOG_CURRENT_MISSING`); 401/404/405/413; 500 `READ_API_INTERNAL` without details.
 
-Customer-facing use is governed by the existing frozen contracts that define these methods
-(`docs/CATALOG_FACTUAL_CONTRACTS.md`, `docs/AI_FIRST_LINE_DESIGN.md`) and by Agreement §4. This
+Customer-facing use is governed by Agreement §4 and the normative semantics of these methods in
+`docs/AI_FIRST_LINE_DESIGN.md`; activation of any consumer needs its own operational record. This
 document and the transport authorize nothing beyond returning those method results.
+
+If no CURRENT generation exists at start, the process exits and systemd restarts it every 5 s until
+one is published; at runtime the same condition is a 503.
 
 ## Deployment
 
