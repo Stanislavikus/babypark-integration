@@ -22,6 +22,8 @@ exporter release from PR #179, merge commit
 `6a139fc8991f04baa3226d58753521df66d2f8f2`, tree
 `dc1376a91a0ea98acbe65106fa981a3627ef5a87`. PR #180 is merged in canonical
 main at `d3906ea46f6d0f5cdaf64a15267c70cb9465af39`.
+Exporter release directory used on `server2181.babypark.ua`:
+`/opt/babypark-exporter/releases/20261130T130000Z-6a139fc`.
 
 ### CatalogService current state
 
