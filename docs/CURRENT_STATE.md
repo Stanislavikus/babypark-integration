@@ -2,10 +2,16 @@
 
 Status: EVIDENCE — operational/current-state record; not normative contract authority.
 Applies to: repository-wide operational and campaign state tracking.
-Supersedes: `docs/CURRENT_STATE.md` at canonical main `d3906ea46f6d0f5cdaf64a15267c70cb9465af39`, blob `2570bd9e3806a02a53d4bd4bc68b11410c557aa4`.
+Supersedes: `docs/CURRENT_STATE.md` at campaign base `506a623f357d85afed5f60124356e5aa1c6b756f`, blob `b5090c9f562927c9e9202bd260655e56e720b027`.
 Last updated: 2026-12-02
 Owner: BabyPark
 Source of truth for operational facts: production runtime + verified repository evidence.
+
+## 2026-12-02 — Catalog read API correction (Draft PR #182, not merged)
+
+RISK CLASSIFICATION: HEAVY
+
+The catalog read transport remains a Draft on `feat/catalog-read-api-n8n-20261202`. The STANDARD gate is cancelled because the change adds a Bearer boundary and a fail-closed HTTP read API. This correction refreshes the §1 scan and fit note, records the schema 6 composition check, records the unit/namespace evidence, corrects the token claim to length and charset only, declares the unit and env file as `PLANNED`, and synchronizes the existing two-sender test so it waits for the winner's `state` event. No production unit, token, handbook file, merge, or customer path was created. The next gate is an exhaustive HEAVY review and a separate isolated confirmation on the resulting exact tree. Merge is not authorized by this snapshot.
 
 ## 2026-12-02 — PR #180 owner acceptance: Catalog Fresh FULL PASS
 

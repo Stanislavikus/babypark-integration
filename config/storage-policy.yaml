@@ -1312,6 +1312,77 @@
         "status": "REBUILDABLE_PINNED_IMAGE"
       },
       "pii": "no_n8n_credentials_or_buyer_data_expected"
+    },
+    {
+      "id": "catalog_read_api_unit",
+      "host_role": "integration",
+      "status": "PLANNED",
+      "scope": "file",
+      "location": "/etc/systemd/system/babypark-catalog-read-api.service",
+      "owner": "root:root",
+      "purpose": "Declared before start. systemd unit for the catalog read transport. Not installed by the repository change; production start is a separate step.",
+      "state_class": "rebuildable",
+      "thresholds": {
+        "metric": "bytes",
+        "basis": "one small unit file copied from Git",
+        "expected": 4096,
+        "warning": 16384,
+        "critical": 65536
+      },
+      "retention": {
+        "mode": "current_plus_previous_reviewed_release",
+        "ttl_days": null
+      },
+      "cleanup": {
+        "automatic": false,
+        "mechanism": "Disable the unit before replacing or removing the installed copy.",
+        "dry_run_required": true,
+        "delete_guard": "Do not remove the unit while babypark-catalog-read-api.service is active."
+      },
+      "recovery": "Restore the unit from deploy/catalog-host/systemd/babypark-catalog-read-api.service and verify it with systemd-analyze before daemon-reload.",
+      "backup": {
+        "required": false,
+        "off_host": false,
+        "status": "REBUILDABLE_FROM_GIT"
+      },
+      "pii": "none_expected"
+    },
+    {
+      "id": "catalog_read_api_env",
+      "host_role": "integration",
+      "status": "PLANNED",
+      "scope": "file",
+      "location": "/etc/babypark-catalog-read-api.env",
+      "owner": "root:root",
+      "purpose": "Declared before start. Root-only environment file for the catalog read transport token and bind address. The token value is never committed. The file is not created by the repository change.",
+      "state_class": "durable",
+      "thresholds": {
+        "metric": "bytes",
+        "basis": "one small environment file; no value recorded",
+        "expected": 4096,
+        "warning": 16384,
+        "critical": 65536
+      },
+      "retention": {
+        "mode": "durable_until_token_rotation",
+        "ttl_days": null
+      },
+      "cleanup": {
+        "automatic": false,
+        "mechanism": "Replace only together with the n8n Header Auth credential that uses the same token.",
+        "dry_run_required": true,
+        "delete_guard": "Do not delete the only copy of the token while the service or the n8n credential still references it."
+      },
+      "recovery": "Restore the root-only file from its protected backup. Record the path only; never record the token.",
+      "backup": {
+        "required": true,
+        "off_host": false,
+        "status": "LOCAL_ONLY_NOT_CREATED"
+      },
+      "pii": "bearer_token_secret_no_buyer_data",
+      "permissions": {
+        "file_mode": "0600"
+      }
     }
   ],
   "shared_or_legacy": [

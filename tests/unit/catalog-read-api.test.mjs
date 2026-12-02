@@ -9,7 +9,7 @@ import { CatalogService } from '../../src/catalog/service/catalog-service.mjs';
 import { normalizeTitleKey } from '../../src/catalog/domain/title.mjs';
 import {
   catalogMeta, CLIENT_ERROR_CODES, createReadApiHandler, MAX_BODY_BYTES, MAX_SEARCH_LIMIT, READ_OPERATIONS,
-  searchNavigation, startReadApiServer,
+  searchNavigation, startReadApiServer, TOKEN_PATTERN,
 } from '../../src/catalog/read-api/server.mjs';
 
 const TOKEN = 'T'.repeat(40);
@@ -218,11 +218,15 @@ test('catalog metadata projection keeps only existing fields', () => {
   assert.deepEqual(catalogMeta(undefined), { generation_id: null, sealed_at: null, layers: {} });
 });
 
-test('tokens must be high-entropy shaped; the env-example placeholder is rejected', () => {
+test('startup accepts only the token charset and length; it does not score entropy', () => {
   assert.throws(() => createReadApiHandler({ service: {}, token: 'short' }), /token/);
   const example = readFileSync(new URL('../../deploy/catalog-host/catalog-read-api.env.example', import.meta.url), 'utf8');
   const placeholder = /^CATALOG_READ_TOKEN=(.*)$/m.exec(example)[1];
   assert.throws(() => createReadApiHandler({ service: {}, token: placeholder }), /token/);
+  const repeated = 'a'.repeat(32);
+  assert.equal(TOKEN_PATTERN.test(repeated), true);
+  assert.doesNotThrow(() => createReadApiHandler({ service: {}, token: repeated }));
+  assert.match(example, /openssl rand -hex 32/);
 });
 
 test('doc is a RUNBOOK and adds no freshness threshold or customer-statement rule', () => {
