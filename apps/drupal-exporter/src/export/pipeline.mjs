@@ -14,6 +14,11 @@ import {
 } from '../collision/detector.mjs';
 import { loadPublicationPolicy } from '../anomaly/publication-policy.mjs';
 import {
+  buildPublicationExclusionsEvidence,
+  createReviewedExclusionResolver,
+  resolveAutomaticQuarantine,
+} from '../anomaly/publication-exclusions.mjs';
+import {
   buildDrupalAnomalyReport,
   deriveAnomalyQuarantine,
   filterProductByQuarantine,
@@ -165,10 +170,45 @@ export async function runExportPipeline({
   });
   finishStage(stageTimings, 'canonical_build_ms', canonicalBuildStarted);
 
+  // Product-scoped isolation (publication policy v2): capped automatic quarantine of
+  // variant-structure defects and owner-reviewed exclusions. Both are applied before
+  // SKU-collision detection so excluded entities never create collision anomalies.
+  const publicationExclusionStarted = startStage();
+  const automaticQuarantine = resolveAutomaticQuarantine({
+    blockers,
+    policy: publicationPolicy.policy,
+    exportedProductGroups: built.productCount,
+  });
+  const reviewedResolver = createReviewedExclusionResolver(publicationPolicy.policy);
+  if (reviewedResolver.entries.length > 0) {
+    await streamCandidateProducts(built.candidatesPath, product => {
+      reviewedResolver.observe(product);
+    });
+  }
+  const reviewedExclusions = reviewedResolver.resolve({
+    blockers,
+    automaticProductIds: automaticQuarantine.productIds,
+  });
+  const sourceExclusions = {
+    excludedProducts: new Set([
+      ...automaticQuarantine.productIds,
+      ...reviewedExclusions.excludedProducts,
+    ]),
+    excludedVariants: new Set(reviewedExclusions.excludedVariants),
+    defaultPromotions: new Map(),
+  };
+  const publicationExclusions = buildPublicationExclusionsEvidence({
+    policy: publicationPolicy.policy,
+    reviewed: reviewedExclusions,
+    automatic: automaticQuarantine,
+  });
+  finishStage(stageTimings, 'publication_exclusions_ms', publicationExclusionStarted);
+
   const collisionStageStarted = startStage();
   const collisionCollector = createSkuCollisionCollector(blockers);
   await streamCandidateProducts(built.candidatesPath, product => {
-    collisionCollector.addProduct(product);
+    const visible = filterProductByExclusions(product, sourceExclusions);
+    if (visible) collisionCollector.addProduct(visible);
   });
   const collisionSnapshot = collisionCollector.snapshot();
 
@@ -183,6 +223,13 @@ export async function runExportPipeline({
     collisionSnapshot,
     mappings,
   });
+
+  for (const productId of sourceExclusions.excludedProducts) {
+    exclusions.excludedProducts.add(productId);
+  }
+  for (const variantId of sourceExclusions.excludedVariants) {
+    exclusions.excludedVariants.add(variantId);
+  }
 
   const postCollector = createSkuCollisionCollector(blockers);
   const postMappingProducts = [];
@@ -287,6 +334,7 @@ export async function runExportPipeline({
     anomaly_count: anomalyReport.anomaly_count,
     quarantined_product_count: anomalyReport.quarantined_product_count,
     excluded_by_policy: built.excluded_by_policy,
+    ...(publicationExclusions ? { publication_exclusions: publicationExclusions } : {}),
     product_types: built.product_type_names,
     authority_counts: authorityCounts,
     prepared_chunk_count: prepared?.chunks.length ?? 0,
@@ -334,6 +382,7 @@ export async function runExportPipeline({
     releaseProvenance,
     prepared,
     excludedByPolicy: built.excluded_by_policy,
+    publicationExclusions,
     authorityCounts,
     phase0Count: built.phase0.length,
     phase1Count,
@@ -539,6 +588,7 @@ function writePreparedSpool({
   releaseProvenance,
   prepared,
   excludedByPolicy,
+  publicationExclusions = null,
   authorityCounts,
   phase0Count,
   phase1Count,
@@ -573,6 +623,7 @@ function writePreparedSpool({
     quarantined_product_count: preflightReport.quarantined_product_count,
     authority_counts: authorityCounts,
     excluded_by_policy: excludedByPolicy,
+    ...(publicationExclusions ? { publication_exclusions: publicationExclusions } : {}),
     blocker_count: 0,
     warning_count: preflightReport.warning_count ?? 0,
     phase_row_counts: {

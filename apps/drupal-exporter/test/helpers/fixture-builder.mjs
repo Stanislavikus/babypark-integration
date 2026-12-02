@@ -108,15 +108,56 @@ export async function loadPhase1(result) {
   return [];
 }
 
+export const PUBLICATION_POLICY_V1_BASELINE = `schema: bp.catalog.anomaly-publication-policy/1
+version: 1
+
+rules:
+  SKU_COLLISION_WITHIN_PRODUCT:
+    action: QUARANTINE_SOURCE_PRODUCTS
+
+  SKU_COLLISION_CROSS_PRODUCT:
+    action: QUARANTINE_SOURCE_PRODUCTS
+
+unknown_action: BLOCK_RUN
+`;
+
+export function publicationPolicyV2Text({
+  maxProducts = 20,
+  maxBasisPoints = 50,
+  automatic = true,
+  reviewed = [],
+} = {}) {
+  const automaticBlock = automatic
+    ? `automatic_quarantine:\n  SOURCE_PRODUCT_VARIANT_INVALID: ${JSON.stringify({ action: 'QUARANTINE_SOURCE_PRODUCTS', max_products: maxProducts, max_basis_points: maxBasisPoints })}\n`
+    : 'automatic_quarantine: {}\n';
+  const reviewedBlock = reviewed.length
+    ? `reviewed_exclusions:\n${reviewed.map(entry => `  - ${JSON.stringify(entry)}`).join('\n')}\n`
+    : 'reviewed_exclusions: []\n';
+  return `schema: bp.catalog.anomaly-publication-policy/2
+version: 2
+
+rules:
+  SKU_COLLISION_WITHIN_PRODUCT:
+    action: QUARANTINE_SOURCE_PRODUCTS
+
+  SKU_COLLISION_CROSS_PRODUCT:
+    action: QUARANTINE_SOURCE_PRODUCTS
+
+unknown_action: BLOCK_RUN
+
+${automaticBlock}
+${reviewedBlock}`;
+}
+
 export function testConfig(overrides = {}) {
   const root = createFixtureDir('drupal-config-');
   const collisionPath = path.join(root, 'collisions.yaml');
   fs.writeFileSync(collisionPath, 'version: 1\nmappings: []\n');
   const publicationPolicyPath = path.join(root, 'publication-policy.yaml');
-  fs.copyFileSync(
-    path.join(REPO_ROOT, 'config/catalog-anomalies/publication-policy.yaml'),
-    publicationPolicyPath
-  );
+  // Fixtures use the v1 SKU-collision baseline. The production v2 policy carries
+  // reviewed exclusions for real Drupal products, which fixtures do not contain;
+  // tests that exercise v2 write their own policy (see publicationPolicyV2Text).
+  fs.writeFileSync(publicationPolicyPath, PUBLICATION_POLICY_V1_BASELINE);
   const releaseProvenancePath = path.join(root, 'RELEASE.json');
   fs.writeFileSync(releaseProvenancePath, `${JSON.stringify({
     schema: 'bp.release-provenance/1',

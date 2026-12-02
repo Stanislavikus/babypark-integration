@@ -1,7 +1,9 @@
 # Catalog anomaly rules
 
-Status: PLANNED REGISTRY / NOT YET LOADED BY RUNTIME
-Last verified: 2026-09-27
+Status: RUNBOOK — `publication-policy.yaml` (schema v2) is read by the Drupal exporter and Link B and hashed by the sender; other files here are governance documentation
+Applies to: catalog anomaly policy files in this directory
+Supersedes: none
+Last verified: 2026-09-27; policy v2 2026-12-01
 
 This directory is the obvious repository entry point for BabyPark catalog anomaly
 rules and governance.
@@ -55,13 +57,12 @@ Those actions require an authorized administrator/reviewer.
 
 ## Runtime status
 
-No production anomaly runtime loads this directory yet.
+`publication-policy.yaml` is the machine-readable runtime policy, read by the Drupal
+exporter (decisions), hashed by the D2b sender (digest parity with the release) and
+parsed independently by Link B (verification). Its exact bytes are bound into every spool, the signed run
+header and IdentityStore config authority; any change requires the reviewed
+`identity-set-config-hash` operation before the next FULL.
 
-Catalog Anomaly Runtime v1 design is frozen in:
-`docs/CATALOG_ANOMALY_RUNTIME_V1.md`.
-
-Its first machine-readable runtime policy will be:
-`config/catalog-anomalies/publication-policy.yaml`.
-
-Until that implementation is merged, this directory remains architecture and
-policy-registry documentation only.
+Contract: `docs/CATALOG_ANOMALY_RUNTIME_V1.md` (v1 plus the v1.1 product-scoped
+isolation amendment). Persistent anomaly incident storage (`anomalies.sqlite`) is still
+not deployed.

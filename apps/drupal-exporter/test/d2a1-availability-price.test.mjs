@@ -48,8 +48,8 @@ test('version constants reflect FULL record v2 contract bump', () => {
   assert.equal(FULL_RECORD_SCHEMA, 'bp.catalog.full-record/2');
   assert.equal(FULL_RECORD_CONTRACT_VERSION, 2);
   assert.equal(RECORD_VALIDATOR_VERSION, 3);
-  assert.equal(CATALOG_SCHEMA_VERSION, 6);
-  assert.equal(PRODUCTION_MAPPER_VERSION, 2);
+  assert.equal(CATALOG_SCHEMA_VERSION, 7);
+  assert.equal(PRODUCTION_MAPPER_VERSION, 4);
 });
 
 test('FULL record v2 requires commercial_availability on every variant', () => {

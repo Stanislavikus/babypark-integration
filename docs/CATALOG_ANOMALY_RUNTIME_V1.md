@@ -1,7 +1,9 @@
 # Catalog Anomaly Runtime v1
 
-Status: FROZEN DESIGN / READY FOR IMPLEMENTATION
-Last verified: 2026-09-27
+Status: FROZEN DESIGN / READY FOR IMPLEMENTATION (NORMATIVE), amended in place by the v1.1 product-scoped isolation section below
+Applies to: catalog anomaly runtime, Drupal exporter publication policy, Link B quarantine verification
+Supersedes: none (the v1.1 section is an in-place amendment of this document, not a separate delta)
+Last verified: 2026-09-27; v1.1 amendment 2026-12-01
 Reviewed against repository main: `68262c58f9d001627e371e05f189a9318a687363`
 
 Related:
@@ -31,6 +33,8 @@ entity quarantine in v1:
 - `SKU_COLLISION_CROSS_PRODUCT`
 
 No other existing blocker code is downgraded in this slice.
+(v1.1 adds exactly one further capped, product-scoped class; see
+"v1.1 amendment — product-scoped isolation (Phase 1)".)
 
 This is a deliberate safety boundary.
 
@@ -536,3 +540,63 @@ The implementation PR is complete only when:
 - active collision config remains unchanged unless separately approved;
 - `docs/CURRENT_STATE.md` records the implementation as merged/not deployed and
   the next step, per repository Definition of Done.
+
+## v1.1 amendment — product-scoped isolation (Phase 1)
+
+Evidence and owner pre-code go-ahead: `docs/CATALOG_PRODUCT_SCOPED_ISOLATION_OPTIONS_20261201.md`
+(SHA-256 `ebd8ca403bcfcde2c6248adb5392d0fcbdf80658f07c00a5e4087004b43e3918`) and
+`docs/CATALOG_PRODUCT_SCOPED_ISOLATION_FIT_20261201.md`
+(SHA-256 `54c4b174a1d9e52a769ace637e1b2ff7a28917492e7c06d5a10c5db3ca56e57f`).
+
+Publication policy schema `bp.catalog.anomaly-publication-policy/2` (version 2) keeps
+the v1 `rules` / `unknown_action: BLOCK_RUN` semantics and adds two required sections.
+A v1 policy file remains valid and keeps exact v1 behaviour.
+
+1. `automatic_quarantine.SOURCE_PRODUCT_VARIANT_INVALID`
+   `{action: QUARANTINE_SOURCE_PRODUCTS, max_products, max_basis_points}`.
+   A product group is quarantined whole only when it has at least one
+   `VARIANT_COMBINATION_INVALID` blocker with one of the seven
+   `validateCombinationPairs` messages listed in
+   `apps/drupal-exporter/src/anomaly/publication-exclusions.mjs`, and every other
+   blocker carrying its `native_product_id` is either such a blocker or the derived
+   `VARIANT_DEFAULT_INVALID` "Product must have exactly one default variant".
+   A product with any other blocker class carrying its `native_product_id` does not
+   qualify. Blockers without a string product scope, or scoped to a non-qualifying
+   product, are never removed and keep the run blocked; qualifying products are still
+   listed in the evidence. A qualifying count above `max_products` or above
+   `max_basis_points` / 10000 of exported product groups keeps every blocker
+   (`AUTOMATIC_QUARANTINE_LIMIT_EXCEEDED` is added) — the run stays blocked.
+   Production values: 20 products, 50 basis points (owner decision 2026-12-01).
+2. `reviewed_exclusions` — owner-reviewed entries bound to exact IDs and SKUs:
+   `exclude_product {native_product_id, expected_skus (sorted), reason, reviewed_source}`
+   and `exclude_variant {native_product_id, native_variant_id, expected_sku, reason,
+   reviewed_source}`. A variant target must not be the default and must leave at least
+   one variant. Any mismatch with current source data, a missing or ambiguous target, or
+   overlap with automatic quarantine adds `PUBLICATION_EXCLUSION_STALE` (run blocked).
+   Reviewed exclusions are not counted in the automatic limits. Every reviewed target
+   must also be listed in `config/drupal/source-acceptance-cases.yaml`.
+
+Both are applied after the canonical build and **before** SKU-collision detection, so
+excluded entities never create collision anomalies; they reuse the existing
+`excludedProducts` / `excludedVariants` path for chunks and authority counts.
+
+Compatibility boundary: `anomaly-report.json` stays `bp.catalog.anomaly-report/1` with
+SKU-collision entries only; the spool file set and `bp.drupal-exporter.spool/3` schema
+are unchanged. Evidence is the additional manifest member `publication_exclusions`
+(`bp.drupal.publication-exclusions/1`: `reviewed` exact copy of the policy entries,
+`automatic` entries with blocker codes/messages, `automatic_limit`, counts), bound by
+`spool_manifest_sha256`. The policy digest stays bound through
+`anomaly_publication_policy_sha256`, run-header/2 `config_digests` and IdentityStore
+config authority; a changed policy requires the reviewed `identity-set-config-hash`
+operation before a FULL.
+
+Link B (`verifier_version` 2) requires `--publication-policy` for a spool carrying
+`publication_exclusions`, checks the bytes against the manifest digest, re-derives every
+reviewed exclusion from raw evidence, verifies in-scope automatic quarantine against its
+own reconstruction, and reports `LINK_B_QUARANTINE_LEAK` / `LINK_B_EXCLUSION_LEAK` for
+any excluded product or variant in any chunk.
+
+Identity conflicts are **not** automatically quarantined in Phase 1. They are found
+before seq0 by the read-only `scripts/catalog-identity-precheck.mjs` against the
+authoritative IdentityStore and resolved by a reviewed exclusion or by the later
+identity-resolution phase.

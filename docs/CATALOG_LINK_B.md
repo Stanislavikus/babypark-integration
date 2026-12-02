@@ -1,6 +1,8 @@
 # Catalog Link B — retained source snapshot to canonical spool
 
-Status: **implemented acceptance verifier; no production action authorized**
+Status: RUNBOOK — implemented acceptance verifier (verifier_version 2); no production action authorized
+Applies to: independent Link B acceptance of a frozen `bp.drupal-exporter.spool/3`
+Supersedes: none (in-place update for publication exclusions, 2026-12-01)
 
 Link B independently checks the bounded retained Drupal snapshot evidence against the
 exact canonical records in a frozen `bp.drupal-exporter.spool/3` directory. Link A is
@@ -98,8 +100,13 @@ or conflicting mapping identities are rejected before application.
 node scripts/catalog-link-b.mjs \
   --spool=/absolute/path/snapshot.ready \
   --collision-config=/absolute/path/legacy-sku-collisions.yaml \
+  --publication-policy=/absolute/path/publication-policy.yaml \
   --work-root=/absolute/private/link-b-work
 ```
+
+`--publication-policy` is required when the spool manifest carries
+`publication_exclusions` (publication policy v2) and optional otherwise; when given,
+its bytes must hash to `manifest.anomaly_publication_policy_sha256`.
 
 The CLI emits exactly one JSON value. Exit status is 0 only for `PASS`, 1 for a
 semantic `FAIL`, and 2 for invalid input/runtime failure. It writes the same bounded
@@ -122,3 +129,31 @@ vectors, mismatch bounds, and the forbidden import boundary.
 
 This tooling does not deploy, contact production, run preflight/rehearsal, create a
 VM, send FULL, or alter sender/publication protocols.
+
+## Publication exclusions (verifier_version 2)
+
+For a spool with `manifest.publication_exclusions` (see `docs/CATALOG_ANOMALY_RUNTIME_V1.md`
+v1.1 amendment) Link B, without importing exporter code:
+
+- parses the bound policy with a verifier-owned narrow parser (block-style `rules`,
+  one-line JSON flow mappings for `automatic_quarantine` and `reviewed_exclusions`) and
+  requires `publication_exclusions.reviewed` to equal the policy list exactly;
+- validates automatic entries (type, allowed codes/messages, sorted unique IDs, no
+  overlap with reviewed targets), the bound limits and count reconciliation;
+- requires every reviewed target to be a reviewed acceptance case and re-derives it:
+  `exclude_product` — exact sorted SKU set; `exclude_variant` — variant exists with the
+  expected SKU, is not default, and a sibling remains; the variant is then removed from
+  the expected projection (a stale target is `LINK_B_SOURCE_STATE_INVALID`, exit 1);
+- for an automatically quarantined group inside its scope, its own reconstruction must
+  hit a variant-structure defect; a clean reconstruction, or an unlisted in-scope defect,
+  is `LINK_B_SOURCE_STATE_INVALID`;
+- checks every chunk row: excluded products → `LINK_B_QUARANTINE_LEAK`, excluded variant
+  IDs → `LINK_B_EXCLUSION_LEAK`.
+
+Product IDs in the policy and in the evidence must be JSON strings of decimal digits;
+any other type is rejected. A missing or mismatched policy, or invalid exclusion
+evidence (shape, types, limits, counts, overlap), is an input error: no report, exit 2.
+Both FAIL (exit 1) and error (exit 2) stop the run; only PASS (exit 0) continues.
+
+The report adds `publication_exclusions` (policy digest, reviewed/automatic counts,
+automatic entries verified in scope).
