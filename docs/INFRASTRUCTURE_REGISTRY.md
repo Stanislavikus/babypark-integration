@@ -2,8 +2,8 @@
 
 Status: EVIDENCE — NON-NORMATIVE production object inventory.
 Applies to: BabyPark integration-owned infrastructure and recovery identities.
-Supersedes: earlier snapshots of this registry; historical entries retained below.
-Last verified: 2026-10-26 for the preview observations below; other dates remain entry-specific.
+Supersedes: `docs/INFRASTRUCTURE_REGISTRY.md` at canonical main `d3906ea46f6d0f5cdaf64a15267c70cb9465af39`, blob `04eab6528e95453c2a6e561bc3cef04a056d9fbd`; historical entries retained below.
+Last verified: 2026-12-02 for the CatalogService/exporter recovery records below; other dates remain entry-specific.
 Owner: BabyPark
 Purpose: human-readable inventory of production objects that exist outside Git or whose runtime identity/path must remain recoverable from Git.
 
@@ -14,6 +14,94 @@ Every manually created production object must be recorded here in the same chang
 Never store passwords, API secrets, private keys, session cookies or recovery plaintext keys in this file. Record only object identity, purpose, location, owner, expected state and where secret material is stored.
 
 `docs/CURRENT_STATE.md` records current system truth and acceptance state. This file answers a different question: **what objects exist, where are they, and why do they exist?**
+
+## 2026-12-02 — accepted CatalogService generation and recovery objects
+
+Owner acceptance: 2026-12-02. The production Fresh FULL used the immutable
+exporter release from PR #179, merge commit
+`6a139fc8991f04baa3226d58753521df66d2f8f2`, tree
+`dc1376a91a0ea98acbe65106fa981a3627ef5a87`. PR #180 is merged in canonical
+main at `d3906ea46f6d0f5cdaf64a15267c70cb9465af39`.
+
+### CatalogService current state
+
+- Host: `chatwoot-fra1-01`; systemd unit `babypark-catalog-ingest.service`,
+  active and enabled at final acceptance.
+- Release used by the accepted native restore validator:
+  `/opt/babypark-integration/releases/20261002T1038Z-e63a4dfc`.
+- CURRENT generation:
+  `g_df2004880f69c15403e178643b536f1f1c4afae44a88fa38`.
+- PREVIOUS generation:
+  `g_bcd3c2836b25ab4252f8f5510c769f260e0597092fea8aff`.
+- IdentityStore: `/var/lib/babypark-catalog/identity.sqlite`, schema v2,
+  revision 65696; final status reported `identity_ahead=0`.
+- Accepted run: `133939bc_66cf_43fd_b412_bf654178cef1`, final sequence 176,
+  source epoch `drupal-prod-v1`.
+- Previously accepted Link A and Link B both PASS with zero mismatches; Link B
+  had 33 reviewed exclusions and zero automatic exclusions. Those reports were
+  retained and not rerun during the owner-acceptance cleanup.
+- Scratch restore of the accepted generation used the native
+  `catalog-ops.mjs validate-restore` command and returned exit 0,
+  `ok=true`, `state=CURRENT`, generation match, and IdentityStore revision
+  65696. It was not repeated for cleanup.
+
+### Recovery material and custody
+
+The two accepted encrypted recovery archives remain on
+`server2181.babypark.ua` at
+`/var/backups/babypark-integration/operations/catalog-fresh-full-20261202/offhost-backup/`:
+
+| Object | SHA-256 |
+| --- | --- |
+| `set-20261202T100611Z-da24f9f12ed71656.tar.gpg` | `cb08a4f1958b1dcafb73a2b1250eaaf497cc2ea014c67d3b343f7641ebf0b3e1` |
+| `scratch-only-catalog.g_df2004880f69c15403e178643b536f1f1c4afae44a88fa38.sqlite.tar.gpg` | `4dfdc685122827b74d189d7c81e88ab8a647bf3fd0eb1845df116ed8da39a2a5` |
+
+Duplicate Chatwoot ciphertext copies were removed after both copies matched
+these hashes. The pre-removal checksum list remains at
+`/var/backups/babypark-integration/operations/catalog-fresh-full-20261202/offhost-out-verified-before-cleanup.SHA256SUMS`,
+SHA-256 `d41002ebc30e76e5ceaa47124d49f521698467c62de10ec30a39209bbee54202`.
+
+The OpenPGP recovery key was created for this campaign. GPG 2.4.4 on
+`babypark-catalog-rehearsal-fra1` uses GNUPGHOME
+`/root/bp-catalog-offhost-key-20261202` (root:root, mode 0700). Primary
+fingerprint: `9886A133A6F107E6D19834F511CB6ECB354437D6`; encryption subkey
+`F1FF9912371863F3`, fingerprint
+`1C4F024BFC38B90243CA1652F1FF9912371863F3`, created `2026-12-02T10:07:28Z`.
+The secret subkey is not packet-passphrase-protected; the original keyring is
+restricted by its root-only directory permissions. Do not record or transfer
+private key bytes.
+
+The owner laptop-Huawei holds a DPAPI CurrentUser-protected ciphertext backup
+at `%LOCALAPPDATA%/BabyPark/CatalogRecovery/openpgp-encryption-subkey-F1FF9912371863F3.dpapi`,
+SHA-256 `b6a36be3ca0d616eb4cf79ad44eba82b63752358ae124ada9cb1ab96fc00483f`
+(742 bytes). The non-secret metadata manifest beside it has SHA-256
+`a342faff97a52f38b7623a7817bf4766849068505681e706cb21c41b7ac1e5fd`.
+Restore was verified in memory under the existing Windows profile, then into
+an isolated temporary GPG 2.4.4 keyring on rehearsal tmpfs; both retained
+ciphertexts returned `DECRYPTION_OKAY`, with output discarded to `/dev/null`.
+The owner backup is bound to that Windows CurrentUser profile.
+
+### Temporary transfer and abandoned-run cleanup
+
+- A one-time OpenSSH key was generated on `chatwoot-fra1-01` at
+  `2026-12-02T10:08:21Z`, public fingerprint
+  `SHA256:lK/TgvTk7ZJ+aQv5TOMkeGNpCJRMIXxqJk0FqfnI624`. It was temporarily
+  authorized on `server2181.babypark.ua`, then revoked; the private/public
+  files and wrapper were removed after dependency checks. The original SSH
+  configuration and `authorized_keys` hashes are recorded in the server
+  handbook. No private key material is retained here.
+- On `chatwoot-fra1-01`, cleanup removed only the duplicate ciphertexts and
+  abandoned building database for `g_65279f4f67787bd5a5218c76c978e159808ccf422e8ec9eb`.
+  CURRENT, PREVIOUS, the active recovery set and accepted archive copies remain
+  intact; the CatalogService remained active/enabled.
+- On `server2181.babypark.ua`, cleanup removed failed run
+  `18b23558_2517_422a_b10a_85e57c888582` (durable ACK through sequence 21)
+  and only its spool `snapshot-1796159842903913.ready`. Both encrypted recovery
+  archives remain. The scratch restore logs and empty extraction directories
+  were removed on rehearsal; the two `.members` evidence files were retained.
+- Catalog synchronization scheduling and AI Seller remain OFF.
+
+Detailed evidence: `/var/backups/babypark-integration/operations/customizations/integrations/catalog/OWNER_ACCEPTANCE_CLEANUP_20261202.md` on `chatwoot-fra1-01`; Drupal/exporter release record `releases/20261202-catalog-fresh-full-owner-acceptance.md` under `/var/backups/babypark-integration/operations/drupal-customizations` on `server2181.babypark.ua`.
 
 ## 2026-10-26 — five existing Callback previews (R2 G2 current inventory)
 
@@ -207,7 +295,11 @@ Result:
 - scratch SQLite integrity: ok;
 - ledger/hash semantic restore: PASS.
 
-### CatalogService runtime
+### Historical CatalogService runtime snapshot (2026-10-02)
+
+The generation, identity revision, accepted run and Link A values in this
+historical block describe the October acceptance. The current generation and
+recovery objects are recorded in the 2026-12-02 section above.
 
 Systemd: `babypark-catalog-ingest.service`
 
@@ -259,7 +351,11 @@ Recovery roots retained intentionally:
 
 Do not delete the v1 cutover set solely because v2 is current; it is explicit pre-cutover rollback evidence.
 
-## Drupal/exporter host: `server2181.babypark.ua`
+## Historical Drupal/exporter host snapshot: `server2181.babypark.ua` (2026-10-02)
+
+The accepted 2026-12-02 run and current recovery archive objects are recorded
+in the section near the top of this registry. The exact October spool and
+sender records below are retained as historical evidence.
 
 Production source role:
 - Drupal read-only export;
