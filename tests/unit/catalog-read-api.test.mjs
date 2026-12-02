@@ -16,13 +16,13 @@ const TOKEN = 'T'.repeat(40);
 const SNAPSHOT_US = '1796228830556620';
 const STAMP = '2026-12-02T16:40:51.000Z';
 
-function product(builder, { productId, variantId, sku, title, currentMinor, brandId }) {
+function product(builder, { productId, variantId, sku, title, currentMinor, brandId, availability = 'IN_STOCK' }) {
   builder.db.prepare('INSERT INTO products(product_id,kind,product_type,brand_id,default_variant_id,provenance_json,updated_at) VALUES(?,?,?,?,?,?,?)')
     .run(productId, 'SIMPLE', null, brandId, variantId, JSON.stringify({ source: { provider: 'drupal', native_id: '12345' } }), STAMP);
   builder.db.prepare('INSERT INTO product_text(product_id,language,title,title_key,short_description,description,url) VALUES(?,?,?,?,?,?,?)')
     .run(productId, 'uk', title, normalizeTitleKey(title), null, null, `https://babypark.ua/${sku}`);
   builder.db.prepare('INSERT INTO variants(variant_id,product_id,sku,sku_key,gtin,is_default,commercial_availability,options_json,updated_at) VALUES(?,?,?,?,?,?,?,?,?)')
-    .run(variantId, productId, sku, sku.toLowerCase(), null, 1, 'IN_STOCK', '{}', STAMP);
+    .run(variantId, productId, sku, sku.toLowerCase(), null, 1, availability, '{}', STAMP);
   builder.db.prepare('INSERT INTO variant_offers(variant_id,current_minor,regular_minor,currency,on_sale,tax_included,source_updated_at) VALUES(?,?,?,?,?,?,?)')
     .run(variantId, currentMinor, null, 'UAH', 0, null, STAMP);
   builder.db.prepare('INSERT INTO fts_words(product_id,language,title,brand,category,attributes,sku) VALUES(?,?,?,?,?,?,?)')
@@ -40,6 +40,7 @@ before(async () => {
   builder.db.prepare('INSERT INTO brands(brand_id,name,provenance_json) VALUES(?,?,?)').run('brand_c', 'Cybex', '{}');
   product(builder, { productId: 'prod_priced', variantId: 'var_priced', sku: 'SKU-1', title: 'Cybex коляска Mios', currentMinor: 4050000, brandId: 'brand_c' });
   product(builder, { productId: 'prod_zero', variantId: 'var_zero', sku: 'SKU-0', title: 'Cybex коляска Zero', currentMinor: 0, brandId: 'brand_c' });
+  product(builder, { productId: 'prod_oos', variantId: 'var_oos', sku: 'SKU-OOS', title: 'Joie автокрісло Oos', currentMinor: 100000, brandId: 'brand_c', availability: 'OUT_OF_STOCK' });
   for (const layer of ['taxonomy', 'content', 'commercial', 'stock']) {
     builder.setLayerState(layer, {
       accepted_watermark: SNAPSHOT_US, accepted_source_fingerprint: null, source_updated_at: null, provider_completed_at: null,
@@ -121,16 +122,60 @@ test('health is unauthenticated and reveals nothing', async () => {
   assert.deepEqual(await (await fetch(`${base}/health`)).json(), { ok: true });
 });
 
-test('search and fact arguments are allowlisted and limit is clamped', () => {
+test('unknown or extra arguments are rejected, never silently dropped', async () => {
+  const cases = [
+    ['searchProducts', { query: 'Cybex коляска', maxPriceMinor: 1 }],
+    ['searchProducts', { query: 'Cybex', storeIds: ['s1'] }],
+    ['status', { x: 1 }],
+    ['getProductPriceFact', { productId: 'prod_priced', sku: 'x' }],
+    ['getVariantPriceListFact', { productId: 'prod_priced', includeUnavailable: true }],
+  ];
+  for (const [op, body] of cases) {
+    const response = await call(op, body);
+    assert.equal(response.status, 400, op);
+    assert.deepEqual(await response.json(), { ok: false, error: 'READ_API_ARGUMENT_UNKNOWN' }, op);
+  }
+  const proto = await fetch(`${base}/api/catalog/read/v1/status`, { method: 'POST', headers: { authorization: `Bearer ${TOKEN}` }, body: '{"__proto__":{"x":1}}' });
+  assert.equal(proto.status, 400);
+});
+
+test('limit is defaulted, clamped, and rejected when not a positive integer', async () => {
   const seen = [];
   const stub = { searchProducts: args => { seen.push(args); return { catalog: {}, results: [] }; } };
-  READ_OPERATIONS.searchProducts(stub, { query: 'a', limit: 500, storeIds: ['s'], includeUnavailable: true, minPriceMinor: 1, injected: true });
+  READ_OPERATIONS.searchProducts(stub, { query: 'a', limit: 500 });
   assert.deepEqual(seen[0], { query: 'a', limit: MAX_SEARCH_LIMIT });
   READ_OPERATIONS.searchProducts(stub, { query: 'b' });
   assert.equal(seen[1].limit, 5);
-  const factSeen = [];
-  READ_OPERATIONS.getProductPriceFact({ getProductPriceFact: a => { factSeen.push(a); return { catalog: {} }; } }, { productId: 'p', sku: 'x' });
-  assert.deepEqual(factSeen[0], { productId: 'p' });
+  for (const limit of [1.5, '3', -1, null]) {
+    assert.deepEqual(await (await call('searchProducts', { query: 'Cybex', limit })).json(), { ok: false, error: 'READ_API_LIMIT_INVALID' }, String(limit));
+  }
+});
+
+test('every CatalogService input-validation code reachable here is a 400', async () => {
+  const tooLong = await call('searchProducts', { query: 'x'.repeat(300) });
+  assert.equal(tooLong.status, 400);
+  assert.deepEqual(await tooLong.json(), { ok: false, error: 'CATALOG_QUERY_TOO_LONG' });
+  assert.equal((await call('getAvailableVariantsFact', { productId: '' })).status, 400);
+  for (const code of ['CATALOG_QUERY_TOO_LONG', 'CATALOG_LANGUAGE_INVALID', 'CATALOG_INPUT_INVALID', 'CATALOG_AVAILABILITY_INVALID', 'CATALOG_PRICE_RANGE_INVALID']) {
+    const res = invoke({ status: () => { throw Object.assign(new Error('x'), { code }); } });
+    assert.equal(res.status, 400, code);
+  }
+});
+
+test('a filtered exact SKU is indistinguishable from an unknown SKU', async () => {
+  const filtered = await (await call('searchProducts', { query: 'SKU-OOS' })).json();
+  const unknown = await (await call('searchProducts', { query: 'SKU-NOPE' })).json();
+  assert.deepEqual(filtered.data, { query: 'SKU-OOS', count: 0, results: [] });
+  assert.deepEqual({ ...unknown.data, query: 'SKU-OOS' }, filtered.data);
+  assert.deepEqual(Object.keys(unknown.data).sort(), ['count', 'query', 'results']);
+  assert.equal(JSON.stringify(filtered).includes('FILTERED'), false);
+});
+
+test('fact envelopes pass through unchanged, including UNANSWERABLE on a stale commercial layer', () => {
+  const envelope = { contract: 'bp.catalog.product-price-fact/1', status: 'UNANSWERABLE', reason: 'CATALOG_COMMERCIAL_STALE', product_id: 'p' };
+  const res = invoke({ getProductPriceFact: () => ({ catalog: { generation_id: 'g', layers: {} }, ...envelope }) }, { url: '/api/catalog/read/v1/getProductPriceFact', body: '{"productId":"p"}' });
+  assert.equal(res.status, 200);
+  assert.deepEqual(res.body.data, envelope);
 });
 
 test('navigation projection tolerates object brands and missing fields', () => {
@@ -139,12 +184,12 @@ test('navigation projection tolerates object brands and missing fields', () => {
   assert.deepEqual(searchNavigation(undefined).results, []);
 });
 
-function invoke(service, { url = '/api/catalog/read/v1/status', log } = {}) {
+function invoke(service, { url = '/api/catalog/read/v1/status', log, body = null } = {}) {
   const handler = createReadApiHandler({ service, token: TOKEN, log });
   const res = { status: null, body: null, writeHead(status) { this.status = status; }, end(bytes) { this.body = JSON.parse(bytes); } };
   const req = new EventEmitter();
   Object.assign(req, { method: 'POST', url, headers: { authorization: `Bearer ${TOKEN}` } });
-  handler(req, res); req.emit('end');
+  handler(req, res); if (body !== null) req.emit('data', Buffer.from(body)); req.emit('end');
   return res;
 }
 
@@ -155,12 +200,16 @@ test('server-side catalog conditions are 503 with the code; unknown failures are
   assert.deepEqual([unknown.status, unknown.body], [500, { ok: false, error: 'READ_API_INTERNAL' }]);
 });
 
-test('log entries carry no arguments, token or unknown operation names', () => {
+test('log entries carry no arguments, token, unknown keys or unknown operation names; a throwing logger is contained', () => {
   const entries = [];
   invoke({}, { url: `/api/catalog/read/v1/${'z'.repeat(500)}`, log: entry => entries.push(entry) });
+  invoke({ status: () => ({ catalog: {} }) }, { body: '{"secretKeyName":1}', log: entry => entries.push(entry) });
   assert.equal(entries[0].op, 'UNKNOWN');
-  assert.equal(JSON.stringify(entries).includes(TOKEN), false);
-  assert.equal(JSON.stringify(entries).includes('zzz'), false);
+  assert.equal(entries[1].code, 'READ_API_ARGUMENT_UNKNOWN');
+  const text = JSON.stringify(entries);
+  for (const forbidden of [TOKEN, 'zzz', 'secretKeyName']) assert.equal(text.includes(forbidden), false, forbidden);
+  const res = invoke({ status: () => ({ catalog: {} }) }, { log: () => { throw new Error('log failed'); } });
+  assert.equal(res.status, 200);
 });
 
 test('catalog metadata projection keeps only existing fields', () => {

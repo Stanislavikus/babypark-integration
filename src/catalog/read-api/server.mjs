@@ -15,8 +15,17 @@ const LAYERS = Object.freeze(['taxonomy', 'content', 'commercial', 'stock']);
 // CatalogService input-validation codes; every other CATALOG_* code is a server-side condition.
 export const CLIENT_ERROR_CODES = Object.freeze(new Set([
   'CATALOG_INPUT_INVALID', 'CATALOG_INPUT_OUT_OF_RANGE', 'CATALOG_LANGUAGE_INVALID',
-  'CATALOG_QUERY_INVALID', 'CATALOG_SELECTOR_INVALID', 'CATALOG_INVALID_ARGUMENT',
+  'CATALOG_QUERY_INVALID', 'CATALOG_QUERY_TOO_LONG', 'CATALOG_SELECTOR_INVALID', 'CATALOG_INVALID_ARGUMENT',
+  'CATALOG_AVAILABILITY_INVALID', 'CATALOG_PRICE_RANGE_INVALID', 'CATALOG_BATCH_TOO_LARGE',
 ]));
+// Exact argument set per operation; any other own key is rejected (fail closed, never silently dropped).
+export const OPERATION_ARGUMENTS = Object.freeze({
+  status: Object.freeze([]),
+  searchProducts: Object.freeze(['query', 'language', 'limit']),
+  getProductPriceFact: Object.freeze(['productId']),
+  getAvailableVariantsFact: Object.freeze(['productId']),
+  getVariantPriceListFact: Object.freeze(['productId']),
+});
 
 const pick = (args, names) => Object.fromEntries(
   names.filter(name => args[name] !== undefined).map(name => [name, args[name]])
@@ -34,16 +43,16 @@ function searchArgs(args) {
   return out;
 }
 
-// Navigation-only projection of searchProducts (no dynamic facts, no provenance).
+// Navigation-only projection of searchProducts (no dynamic facts, no provenance). match_mode and
+// exact_match_filtered are dropped so a filtered exact SKU is indistinguishable from an unknown one.
 export function searchNavigation(result) {
-  const { catalog, results, query, match_mode: matchMode, count, exact_match_filtered: exactMatchFiltered } = result ?? {};
+  const { catalog, results, query } = result ?? {};
+  const items = Array.isArray(results) ? results : [];
   return {
     catalog,
     query: query ?? null,
-    match_mode: matchMode ?? null,
-    count: count ?? null,
-    exact_match_filtered: exactMatchFiltered ?? null,
-    results: (Array.isArray(results) ? results : []).map(item => ({
+    count: items.length,
+    results: items.map(item => ({
       product_id: item?.product_id ?? null,
       title: item?.title ?? null,
       url: item?.url ?? null,
@@ -52,7 +61,7 @@ export function searchNavigation(result) {
   };
 }
 
-// Operation name -> call of an existing CatalogService method with allowlisted arguments.
+// Operation name -> call of an existing CatalogService method (arguments already checked against OPERATION_ARGUMENTS).
 export const READ_OPERATIONS = Object.freeze({
   status: s => s.status(),
   searchProducts: (s, a) => searchNavigation(s.searchProducts(searchArgs(a))),
@@ -103,7 +112,7 @@ export function createReadApiHandler({ service, token, now = () => Date.now(), l
     const op = requested !== null && Object.hasOwn(READ_OPERATIONS, requested) ? requested : null;
     const finish = (status, body) => {
       send(res, status, body);
-      log({ op: op ?? (requested === null ? null : 'UNKNOWN'), status, ms: now() - started, code: body?.error ?? null });
+      try { log({ op: op ?? (requested === null ? null : 'UNKNOWN'), status, ms: now() - started, code: body?.error ?? null }); } catch { /* logging must not break a sent response */ }
     };
     if (req.method === 'GET' && req.url === '/health') return finish(200, { ok: true });
     const auth = req.headers.authorization ?? '';
@@ -115,7 +124,12 @@ export function createReadApiHandler({ service, token, now = () => Date.now(), l
     let aborted = false;
     req.on('data', chunk => {
       size += chunk.length;
-      if (size > MAX_BODY_BYTES && !aborted) { aborted = true; finish(413, { ok: false, error: 'READ_API_BODY_TOO_LARGE' }); req.destroy(); return; }
+      if (size > MAX_BODY_BYTES && !aborted) {
+        aborted = true;
+        res.on('finish', () => req.destroy());
+        finish(413, { ok: false, error: 'READ_API_BODY_TOO_LARGE' });
+        return;
+      }
       if (!aborted) chunks.push(chunk);
     });
     req.on('end', () => {
@@ -126,6 +140,7 @@ export function createReadApiHandler({ service, token, now = () => Date.now(), l
         args = text.trim() === '' ? {} : JSON.parse(text);
       } catch { return finish(400, { ok: false, error: 'READ_API_JSON_INVALID' }); }
       if (!args || typeof args !== 'object' || Array.isArray(args)) return finish(400, { ok: false, error: 'READ_API_ARGS_INVALID' });
+      if (Object.keys(args).some(key => !OPERATION_ARGUMENTS[op].includes(key))) return finish(400, { ok: false, error: 'READ_API_ARGUMENT_UNKNOWN' });
       try {
         const { catalog, ...data } = READ_OPERATIONS[op](service, args);
         return finish(200, { ok: true, operation: op, catalog: catalogMeta(catalog), data });
