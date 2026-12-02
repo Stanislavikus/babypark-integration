@@ -29,6 +29,12 @@ When merged, it becomes true that the AI Seller may publish free consultation te
 
 NEXT STEP after merge: re-pin PR #182 onto the new `main`. Record the adapter deviation, freeze a current scan and fit for the adapter and the composer, and obtain present-dated owner go-aheads naming those digests and the exact code basis. Implement the composer with targeted regressions, then freeze the PR #182 manifest and run HEAVY R1 plus isolated R2. Merge, adapter install, n8n import, §4.1 item 5 functional tests, and production activation each keep their own owner permission. Production was not changed.
 
+## 2026-12-02 — Catalog read API correction (Draft PR #182, not merged)
+
+RISK CLASSIFICATION: HEAVY
+
+The catalog read transport remains a Draft on `feat/catalog-read-api-n8n-20261202`. The STANDARD gate is cancelled because the change adds a Bearer boundary and a fail-closed HTTP read API. This correction refreshes the §1 scan and fit note, records the schema 6 composition check, records the unit/namespace evidence, corrects the token claim to length and charset only, declares the unit and env file as `PLANNED`, and synchronizes the existing two-sender test so it waits for the winner's `state` event. No production unit, token, handbook file, merge, or customer path was created. The next gate is an exhaustive HEAVY review and a separate isolated confirmation on the resulting exact tree. Merge is not authorized by this snapshot.
+
 ## 2026-12-02 — PR #180 owner acceptance: Catalog Fresh FULL PASS
 
 PR #180 is merged in canonical `main` (`d3906ea46f6d0f5cdaf64a15267c70cb9465af39`).

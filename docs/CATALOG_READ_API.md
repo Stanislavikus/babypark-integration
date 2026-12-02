@@ -53,9 +53,13 @@ one is published; at runtime the same condition is a 503.
   the transport answers 503.
 - Search titles and URLs follow CatalogService language fallback: a product without text in the
   requested language may return another language's title and URL.
-- Before production start, register `/etc/babypark-catalog-read-api.env` (secret token) and the unit
-  in `config/storage-policy.yaml` / infrastructure registry per Agreement §2.0a, and record the
-  deployment in the server handbook.
+- `config/storage-policy.yaml` already declares `catalog_read_api_unit` and `catalog_read_api_env`
+  as `PLANNED`. `docs/INFRASTRUCTURE_REGISTRY.md` records the same objects. Neither the unit nor
+  the token file is created by this change. Before the first production start, copy this runbook's
+  deployment record, with no secret values, to
+  `/var/backups/babypark-integration/operations/customizations/integrations/catalog/CATALOG_READ_API_PRESTART.md`
+  on `chatwoot-fra1-01` and only then create `/etc/babypark-catalog-read-api.env` (root:root 0600)
+  and install the unit. That handbook file is not on the server yet.
 
 ## Deployment
 
@@ -65,6 +69,16 @@ Unit `babypark-catalog-read-api.service` runs as `babypark-catalog` with `Protec
 generation directory is bind-mounted read-only (identity, replay and backups are not visible);
 `MemoryMax=256M`. The listener binds to the n8n egress Docker network gateway address
 (`172.20.29.1`), which is not a public interface; other local containers could also reach that
-address, so the bearer token is the access control. Token: 32–256 characters of `[A-Za-z0-9_-]`,
-stored only in `/etc/babypark-catalog-read-api.env` (root:root 0600) and in the n8n Header Auth
+address, so the bearer token is the access control. Startup accepts 32–256 characters of
+`[A-Za-z0-9_-]` and does not score entropy. Generate the token with `openssl rand -hex 32`.
+Store it only in `/etc/babypark-catalog-read-api.env` (root:root 0600) and in the n8n Header Auth
 credential. Rollback: `systemctl disable --now babypark-catalog-read-api`.
+
+## Separated custom code (§1.4)
+
+The stock n8n HTTP Request Tool can call an HTTP API. It cannot apply the Slice B1 fact methods
+inside CatalogService. These repository files are the separated custom code: purpose is the local
+read transport; location is the catalog host release plus `babypark-catalog-read-api.service`;
+an official n8n or Node update must leave the files outside the n8n image; re-apply means install
+the same unit and env path again. The Git pointer is this runbook. The server handbook copy named
+above is the pre-start record and is not written here.

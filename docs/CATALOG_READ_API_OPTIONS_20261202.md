@@ -2,10 +2,14 @@
 
 Status: EVIDENCE
 Applies-to: PR #182 decision (catalog read transport for the local n8n AI Agent)
-Supersedes: none
+Supersedes: `docs/CATALOG_READ_API_OPTIONS_20261202.md` blob `0e03a475ebe9db283ca248adfb323b4fb53f6724487adef2d082cc6fefa39ff1` (same path at HEAD `137292c55bfcfdb6e9175af443b9ee5e128765be`)
 
-UTC scan timestamp: 2026-12-02T18:06:41Z
+UTC scan timestamp: 2026-12-02T21:35:00Z
 Normalization for the SHA-256 binding: UTF-8, LF line endings, single final newline.
+
+RISK CLASSIFICATION: HEAVY
+
+Agreement §7.0 requires HEAVY when BabyPark-authored code introduces a fail-closed boundary that is not an already proven primitive. This transport adds its own Bearer check and a fail-closed HTTP boundary in front of CatalogService. No earlier BabyPark adapter with that boundary is the cited proof. §13 classifies the change as BABYPARK-OWNED, so the generic HEAVY row applies. The previous STANDARD manifests are cancelled. This scan does not lower the tier.
 
 ## Requirement areas
 
@@ -18,23 +22,25 @@ Normalization for the SHA-256 binding: UTF-8, LF line endings, single final newl
 
 ## Discovery sources and queries
 
-- Repository: `docs/CATALOG_SERVICE.md`, `src/catalog/http/*`, `scripts/catalog-snapshot.mjs`, `docs/CATALOG_FACTUAL_CONTRACTS.md`, `docs/AI_FIRST_LINE_DESIGN.md`.
-- Production: deployed CatalogService routes (handbook `integrations/n8n/AI_CATALOG_HANDOFF_20261130.md`), n8n 2.49.8 node inventory in the running container (`@n8n/n8n-nodes-langchain.toolHttpRequest` v1/1.1 present).
-- OSS web search 2026-12-02: "Datasette latest release version license"; "modelcontextprotocol server-sqlite MCP server archived license".
+- Repository routes: `src/catalog/http/app.mjs` map `ROUTES` is exactly `POST /api/catalog/ingest/v1/full`, `GET /api/catalog/ingest/v1/state`, `GET /health`.
+- Repository reads: `docs/CATALOG_SERVICE.md`, `docs/CATALOG_FACTUAL_CONTRACTS.md`, `docs/AI_FIRST_LINE_DESIGN.md`, `src/catalog/service/catalog-service.mjs`.
+- Schema 6 composition base: commit `c10203fe47e7895a71c2bbc44d8f7beb56dd2872`, tree `22a7720f5cf47812c2e40f2c304396157f14efc7`, `src/catalog/sqlite/schema.mjs` exports `CATALOG_SCHEMA_VERSION = 6`. The re-runnable check is `tests/unit/catalog-read-api-schema6-composition.test.mjs`.
+- Installed n8n: tag `n8n@2.49.8`, commit `62bb4c7aebe268e748cccc73cb9a4c2cd52d4524` (https://github.com/n8n-io/n8n/releases/tag/n8n%402.49.8). `LICENSE.md` at that commit is the Sustainable Use License, with an Enterprise carve-out for `.ee` paths. HTTP Request Tool documentation: https://docs.n8n.io/integrations/builtin/cluster-nodes/sub-nodes/n8n-nodes-langchain.toolhttprequest/ . The running-container node inventory is not re-proven in this scan.
+- Datasette: GitHub release `0.65.6`, commit `92d1490da80e84ff740ad33e1430ad0a5a4cfc4a` (https://github.com/simonw/datasette/releases/tag/0.65.6). `LICENSE` at that commit is Apache-2.0. Query used: repository release `0.65.6` and its license file.
+- SQLite MCP server: `modelcontextprotocol/servers-archived` commit `9be4674d1ddf8c469e6461a27a337eeb65f76c2e`, path `src/sqlite`, `pyproject.toml` version `0.6.2`, MIT `LICENSE` at that commit. README tools include `read_query`, `write_query`, and `create_table`. The repository states that it is archived. The maintained `modelcontextprotocol/servers` commit `b502fd9fc711de7285977396db3b8a732d1c9f64` has `src` entries `everything`, `fetch`, `filesystem`, `git`, `memory`, `sequentialthinking`, `time` and no sqlite server. Query: GitHub contents API for both commits.
 
 ## Candidates
 
 | Candidate | Version / license | R1 | R2 | R3 | R4 | R5 | R6 | Integration burden | Result |
 |---|---|---|---|---|---|---|---|---|---|
-| Deployed CatalogService HTTP (`/health`, ingest `/state`, `/full`) | release e63a4dfc, internal | PASS | FAIL (no read surface) | PASS | FAIL | PASS | PASS | none | FAIL |
-| Catalog snapshot exporter/verifier | release 3076b03c, internal | PARTIAL (bulk files per run) | FAIL | PASS | FAIL (no query) | PASS | PARTIAL | file distribution + custom querying | FAIL |
-| Datasette (OSS) over the generation SQLite | 0.65.x / 1.0a, Apache-2.0 | PARTIAL (raw tables) | FAIL (bypasses B1, raw prices/quantities) | PASS | PASS (JSON API) | PASS | FAIL (Python service, plugins, per-generation file switching) | new runtime, auth plugin, CURRENT tracking | FAIL |
-| OSS SQLite MCP server via n8n MCP Client Tool | mcp-server-sqlite 0.5.x (archived), MIT; similar community servers | PARTIAL (raw SQL) | FAIL (arbitrary SQL, raw facts) | FAIL (write tools exposed) | PARTIAL | PASS | FAIL (archived, new runtime) | new runtime + SQL guardrails | FAIL |
-| n8n stock nodes reading SQLite / Code node importing repo modules | n8n 2.49.8, vendor | PARTIAL | FAIL (bypasses CatalogService) | PARTIAL | FAIL (not available in container) | PASS | FAIL | custom code inside vendor runtime | FAIL |
-| Public babypark.ua site search | Drupal 7, internal | FAIL (live Drupal, not accepted generation) | FAIL | PASS | PARTIAL (HTML) | n/a | FAIL (scraping) | scraping/parsing | FAIL |
-| Minimal HTTP transport over existing CatalogService methods (B1 facts + navigation search) | BabyPark, this PR | PASS | PASS | PASS | PASS | PASS (paired with schema-6 commit c10203fe tree) | PASS (node builtins only) | one systemd unit + env file | SELECTED |
+| Deployed CatalogService HTTP (`/health`, ingest `/state`, `/full`) | `src/catalog/http/app.mjs` route map; production release `e63a4dfc` | PASS | FAIL (no read surface) | PASS | FAIL | PASS | PASS | none | FAIL |
+| Catalog snapshot exporter/verifier | release commit `3076b03c508eb4c4517579aaea70c1ae6dfd5832`, internal | PARTIAL (bulk files per run) | FAIL | PASS | FAIL (no query) | PASS | PARTIAL | file distribution plus custom querying | FAIL |
+| Datasette over the generation SQLite | `0.65.6` commit `92d1490da80e84ff740ad33e1430ad0a5a4cfc4a`, Apache-2.0 | PARTIAL (raw tables) | FAIL (bypasses B1; raw prices and quantities) | PASS | PASS (JSON API) | PASS | FAIL (separate Python service and per-generation file switching) | new runtime, auth, CURRENT tracking | FAIL |
+| SQLite MCP server | `mcp-server-sqlite` `0.6.2` at archived commit `9be4674d1ddf8c469e6461a27a337eeb65f76c2e`, MIT | PARTIAL (raw SQL) | FAIL (arbitrary SQL) | FAIL (`write_query` and `create_table`) | PARTIAL | PASS | FAIL (archived; new runtime) | new runtime and a SQL guard | FAIL |
+| n8n stock nodes reading SQLite or importing repository modules | n8n `2.49.8` commit `62bb4c7aebe268e748cccc73cb9a4c2cd52d4524`, Sustainable Use License | PARTIAL | FAIL (bypasses CatalogService) | PARTIAL | FAIL (container cannot import host CatalogService modules) | PASS | FAIL | custom code inside the vendor runtime | FAIL |
+| Public babypark.ua site search | live Drupal, not the accepted generation | FAIL | FAIL | PASS | PARTIAL (HTML) | n/a | FAIL (scraping) | scraping and parsing | FAIL |
+| Minimal HTTP transport over existing CatalogService methods | BabyPark files in this PR, Node built-ins only | PASS | PASS | PASS | PASS | PASS (schema 6 tree `22a7720f5cf47812c2e40f2c304396157f14efc7` plus the two adapter files) | PASS | one systemd unit and one env file, both still uncreated in production | SELECTED |
 
 ## Decision
 
-No ready product or OSS candidate satisfies R2 (fail-closed B1 fact semantics) together with R1/R4.
-The minimal transport over the existing tested CatalogService methods is selected.
+No ready product or OSS candidate satisfies R2 together with R1 and R4. The minimal transport over the existing CatalogService methods is selected. Token startup checks length and the set `[A-Za-z0-9_-]` only. The generation example is `openssl rand -hex 32`. A repeated character string of the allowed length is not rejected.
