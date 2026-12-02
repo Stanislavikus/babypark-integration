@@ -1,0 +1,28 @@
+[Unit]
+Description=BabyPark Catalog read-only API for the local n8n AI Agent (temporary until Magento)
+After=network-online.target docker.service babypark-n8n.service babypark-catalog-ingest.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=babypark-catalog
+Group=babypark-catalog
+EnvironmentFile=/etc/babypark-catalog-read-api.env
+ExecStart=/usr/bin/node /opt/babypark-integration/catalog-read-current/scripts/catalog-read-api.mjs
+UMask=0077
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadOnlyPaths=/var/lib/babypark-catalog/catalog
+MemoryMax=256M
+LockPersonality=true
+RestrictSUIDSGID=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+
+[Install]
+WantedBy=multi-user.target
