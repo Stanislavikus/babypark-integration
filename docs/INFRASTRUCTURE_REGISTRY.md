@@ -18,12 +18,12 @@ Never store passwords, API secrets, private keys, session cookies or recovery pl
 ## 2026-12-02 — accepted CatalogService generation and recovery objects
 
 Owner acceptance: 2026-12-02. The production Fresh FULL used the immutable
-exporter release from PR #179, merge commit
-`6a139fc8991f04baa3226d58753521df66d2f8f2`, tree
-`dc1376a91a0ea98acbe65106fa981a3627ef5a87`. PR #180 is merged in canonical
-main at `d3906ea46f6d0f5cdaf64a15267c70cb9465af39`.
-Exporter release directory used on `server2181.babypark.ua`:
-`/opt/babypark-exporter/releases/20261130T130000Z-6a139fc`.
+exporter release from PR #180: commit
+`d3906ea46f6d0f5cdaf64a15267c70cb9465af39`, TREE
+`5dc5245e19d72ef2e1b30d7b1d1edca4b6f2ac24`. Release directory on
+`server2181.babypark.ua`:
+`/opt/babypark-exporter/releases/20261202T094151Z-d3906ea`; RELEASE.json
+SHA-256 `9440e12ff2e1713f1dfdb227d2c3b7b1616c57f6b16364f1af505adfe5430d9c`.
 
 ### CatalogService current state
 
@@ -81,7 +81,9 @@ SHA-256 `b6a36be3ca0d616eb4cf79ad44eba82b63752358ae124ada9cb1ab96fc00483f`
 Restore was verified in memory under the existing Windows profile, then into
 an isolated temporary GPG 2.4.4 keyring on rehearsal tmpfs; both retained
 ciphertexts returned `DECRYPTION_OKAY`, with output discarded to `/dev/null`.
-The owner backup is bound to that Windows CurrentUser profile.
+The DPAPI CurrentUser backup can be restored only when the same existing
+Windows user profile is available; a different Windows account/profile cannot
+decrypt it.
 
 ### Temporary transfer and abandoned-run cleanup
 

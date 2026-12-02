@@ -11,9 +11,12 @@ Source of truth for operational facts: production runtime + verified repository 
 
 PR #180 is merged in canonical `main` (`d3906ea46f6d0f5cdaf64a15267c70cb9465af39`).
 The owner accepted the production Fresh FULL and recovery result on 2026-12-02.
-The exporter used the accepted immutable PR #179 release
-`6a139fc8991f04baa3226d58753521df66d2f8f2` (tree
-`dc1376a91a0ea98acbe65106fa981a3627ef5a87`).
+The accepted Fresh FULL used the immutable exporter release from PR #180:
+commit `d3906ea46f6d0f5cdaf64a15267c70cb9465af39`, TREE
+`5dc5245e19d72ef2e1b30d7b1d1edca4b6f2ac24`, release directory
+`/opt/babypark-exporter/releases/20261202T094151Z-d3906ea` on
+`server2181.babypark.ua`, and RELEASE.json SHA-256
+`9440e12ff2e1713f1dfdb227d2c3b7b1616c57f6b16364f1af505adfe5430d9c`.
 
 - Accepted run: `133939bc_66cf_43fd_b412_bf654178cef1`, final sequence 176,
   source epoch `drupal-prod-v1`, IdentityStore revision 65696,
@@ -43,6 +46,9 @@ The exporter used the accepted immutable PR #179 release
   by root-only directory permissions. The temporary OpenSSH transfer key was
   created, revoked and removed after transfer; its public fingerprint and
   lifecycle are recorded in the server handbook.
+  The DPAPI CurrentUser backup can be restored only when the same existing
+  Windows user profile is available; a different Windows account/profile cannot
+  decrypt it.
 - The abandoned run `18b23558_2517_422a_b10a_85e57c888582`, its exact spool,
   and the unreferenced building generation `g_65279f4f67787bd5a5218c76c978e159808ccf422e8ec9eb`
   were removed after checking that they were not active or referenced by
