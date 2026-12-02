@@ -194,7 +194,7 @@ export function validateLinkBPublicationPolicy(doc) {
   for (const entry of doc.reviewed_exclusions) {
     const product = entry?.action === 'exclude_product';
     if (!keysAre(entry, product ? ['action','expected_skus','native_product_id','reason','reviewed_source'] : ['action','expected_sku','native_product_id','native_variant_id','reason','reviewed_source'])) throw new Error('reviewed exclusion vocabulary is invalid');
-    if (!['exclude_product', 'exclude_variant'].includes(entry.action) || !/^[1-9][0-9]*$/.test(entry.native_product_id ?? '') || !text(entry.reason) || !text(entry.reviewed_source) || !entry.reviewed_source.startsWith('review:')) throw new Error('reviewed exclusion identity is invalid');
+    if (!['exclude_product', 'exclude_variant'].includes(entry.action) || typeof entry.native_product_id !== 'string' || !/^[1-9][0-9]*$/.test(entry.native_product_id) || !text(entry.reason) || !text(entry.reviewed_source) || !entry.reviewed_source.startsWith('review:')) throw new Error('reviewed exclusion identity is invalid');
     if (product) { if (!isSortedUnique(entry.expected_skus) || entry.expected_skus.length === 0 || entry.expected_skus.some(sku => !text(sku))) throw new Error('reviewed exclusion expected_skus are invalid'); if (products.has(entry.native_product_id)) throw new Error('duplicate reviewed product exclusion'); products.add(entry.native_product_id); }
     else { if (!text(entry.expected_sku) || !text(entry.native_variant_id) || !entry.native_variant_id.startsWith(`${entry.native_product_id}|`)) throw new Error('reviewed variant exclusion is invalid'); if (variants.has(entry.native_variant_id)) throw new Error('duplicate reviewed variant exclusion'); variants.add(entry.native_variant_id); parents.add(entry.native_product_id); }
   }
@@ -221,7 +221,7 @@ export function validateLinkBPublicationExclusions(manifest, policyBytes) {
   const reviewedParents = new Set(policy.reviewed_exclusions.filter(e => e.action === 'exclude_variant').map(e => e.native_product_id));
   const automaticIds = [];
   for (const entry of evidence.automatic) {
-    if (!keysAre(entry, ['anomaly_type','blocker_codes','blocker_messages','native_product_id']) || entry.anomaly_type !== AUTOMATIC_TYPE || !/^[1-9][0-9]*$/.test(entry.native_product_id ?? '') || !isSortedUnique(entry.blocker_codes) || !entry.blocker_codes.includes('VARIANT_COMBINATION_INVALID') || entry.blocker_codes.some(code => !AUTOMATIC_CODES.has(code)) || !isSortedUnique(entry.blocker_messages) || entry.blocker_messages.length === 0 || entry.blocker_messages.some(message => !AUTOMATIC_MESSAGES.has(message))) throw new Error('automatic quarantine entry is invalid');
+    if (!keysAre(entry, ['anomaly_type','blocker_codes','blocker_messages','native_product_id']) || entry.anomaly_type !== AUTOMATIC_TYPE || typeof entry.native_product_id !== 'string' || !/^[1-9][0-9]*$/.test(entry.native_product_id) || !isSortedUnique(entry.blocker_codes) || !entry.blocker_codes.includes('VARIANT_COMBINATION_INVALID') || entry.blocker_codes.some(code => !AUTOMATIC_CODES.has(code)) || !isSortedUnique(entry.blocker_messages) || entry.blocker_messages.length === 0 || entry.blocker_messages.some(message => !AUTOMATIC_MESSAGES.has(message))) throw new Error('automatic quarantine entry is invalid');
     if (reviewedProducts.has(entry.native_product_id) || reviewedParents.has(entry.native_product_id)) throw new Error('automatic quarantine overlaps a reviewed exclusion');
     automaticIds.push(entry.native_product_id);
   }

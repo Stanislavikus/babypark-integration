@@ -77,6 +77,25 @@ test('tombstoned variants and alias matches are reported conservatively', t => {
   assert.ok(productId);
 });
 
+test('tombstoned product and canonical-SKU tombstone are reported, matching IdentityStore rejection', t => {
+  const f = fixture(); t.after(f.cleanup);
+  const productId = seed(f.store, '5', [['5|base', 'P-5']]);
+  const variant = f.store.lookupVariantBySource({ provider: 'drupal', nativeVariantId: '5|base' });
+  f.store.tombstoneVariant(variant.variant_id);
+  f.store.tombstoneProduct(productId);
+  const rows = [row('5', [['5|base', 'P-5']]), row('6', [['6|base', 'P-5']])];
+  const result = precheckIdentityRows({ identity: f.store, rows });
+  assert.deepEqual(result.conflicts.map(c => [c.code, c.native_product_id, c.native_variant_id ?? null]), [
+    [PRECHECK_CODES.PRODUCT_TOMBSTONED, '5', null],
+    [PRECHECK_CODES.VARIANT_TOMBSTONED, '5', '5|base'],
+    [PRECHECK_CODES.VARIANT_TOMBSTONED, '6', '6|base'],
+  ]);
+  // The writable mapper primitives reject the same rows.
+  assert.throws(() => f.store.ensureProduct({ provider: 'drupal', nativeProductId: '5' }), /tombstoned/);
+  const fresh = f.store.ensureProduct({ provider: 'drupal', nativeProductId: '6' });
+  assert.throws(() => f.store.ensureVariant({ provider: 'drupal', nativeVariantId: '6|base', productId: fresh.product_id, sku: 'P-5' }), /tombstoned/);
+});
+
 test('CLI is read-only, binds the frozen spool, and exits 1 on conflicts', t => {
   const f = fixture(); t.after(f.cleanup);
   seed(f.store, '1', [['1|base', 'OWNED']]);

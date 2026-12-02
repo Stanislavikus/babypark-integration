@@ -5,8 +5,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runExportPipeline } from '../src/export/pipeline.mjs';
 import { loadPublicationPolicy, validatePublicationPolicy } from '../src/anomaly/publication-policy.mjs';
-import { automaticQuarantineLimitExceeded } from '../src/anomaly/publication-exclusions.mjs';
-import { BLOCKER_CODES } from '../src/blockers.mjs';
+import { automaticQuarantineLimitExceeded, resolveAutomaticQuarantine, VARIANT_STRUCTURE_COMBINATION_MESSAGES } from '../src/anomaly/publication-exclusions.mjs';
+import { BLOCKER_CODES, Blocker, BlockerCollection } from '../src/blockers.mjs';
 import {
   createFixtureDir,
   writeFixture,
@@ -274,4 +274,89 @@ test('Link B narrow parser and exporter YAML loader read the repository policy i
   const exporter = loadPublicationPolicy(file).policy;
   const verifier = parseLinkBPublicationPolicy(fs.readFileSync(file, 'utf8'));
   assert.deepEqual(verifier, exporter);
+});
+
+test('an exclude_variant whose parent is automatically quarantined is stale', async () => {
+  const entry = { action: 'exclude_variant', native_product_id: '500', native_variant_id: '500|opts:26=5500', expected_sku: 'BROKEN-500-G', reason: 'fixture', reviewed_source: REVIEWED };
+  const config = configWithPolicy(publicationPolicyV2Text({ reviewed: [entry] }));
+  const result = await run(config, mergeDatasets(fillerProducts(250), brokenDefaultProduct(500)), 'preflight');
+  assert.equal(result.ok, false);
+  const stale = result.preflight.blockers.filter(b => b.code === BLOCKER_CODES.PUBLICATION_EXCLUSION_STALE);
+  assert.equal(stale.length, 1);
+  assert.match(stale[0].message, /also automatically quarantined/);
+  assert.equal(stale[0].details.native_variant_id, '500|opts:26=5500');
+});
+
+test('a reviewed collision mapping touching a reviewed-excluded product becomes stale (RQ3)', async () => {
+  const entry = { action: 'exclude_product', native_product_id: '701', expected_skus: ['SAME-SKU'], reason: 'fixture', reviewed_source: REVIEWED };
+  const config = configWithPolicy(publicationPolicyV2Text({ reviewed: [entry] }));
+  fs.writeFileSync(config.collisionConfigPath, [
+    'version: 1',
+    'mappings:',
+    '  - sku_key: "same-sku"',
+    '    action: exclude_product',
+    '    retain_native_product_id: "700"',
+    '    exclude_native_product_id: "701"',
+    '    reviewed_source: "review:test"',
+    '    reason: "fixture"',
+    '',
+  ].join('\n'));
+  const result = await run(config, mergeDatasets(simpleProduct({ nid: 700, model: 'SAME-SKU' }), simpleProduct({ nid: 701, model: 'SAME-SKU' })), 'preflight');
+  assert.equal(result.ok, false);
+  const stale = result.preflight.blockers.filter(b => b.code === BLOCKER_CODES.COLLISION_MAPPING_STALE);
+  assert.equal(stale.length, 1, JSON.stringify(result.preflight.blockers));
+  assert.match(stale[0].message, /no current collision/);
+});
+
+// Exhaustive state-space check (S3): every combination of blocker kinds on two
+// products, with and without unscoped/number-scoped blockers, against three limits.
+test('automatic quarantine resolver: exhaustive state space is fail-closed', () => {
+  const policy = limits => ({
+    schema: 'bp.catalog.anomaly-publication-policy/2', version: 2, rules: {}, unknown_action: 'BLOCK_RUN',
+    automatic_quarantine: { SOURCE_PRODUCT_VARIANT_INVALID: { action: 'QUARANTINE_SOURCE_PRODUCTS', ...limits } },
+    reviewed_exclusions: [],
+  });
+  const kinds = [
+    id => new Blocker(BLOCKER_CODES.VARIANT_COMBINATION_INVALID, VARIANT_STRUCTURE_COMBINATION_MESSAGES[0], { native_product_id: id }),
+    id => new Blocker(BLOCKER_CODES.VARIANT_COMBINATION_INVALID, VARIANT_STRUCTURE_COMBINATION_MESSAGES[6], { native_product_id: id }),
+    id => new Blocker(BLOCKER_CODES.VARIANT_DEFAULT_INVALID, 'Product must have exactly one default variant', { native_product_id: id }),
+    id => new Blocker(BLOCKER_CODES.VARIANT_DEFAULT_INVALID, 'Default variant is not purchasable', { native_product_id: id }),
+    id => new Blocker(BLOCKER_CODES.VARIANT_COMBINATION_INVALID, 'Unlisted combination message', { native_product_id: id }),
+    id => new Blocker(BLOCKER_CODES.BRAND_MULTIPLE, 'Multiple brands', { native_product_id: id }),
+  ];
+  const allowed = new Set([0, 1, 2]);
+  const qualifies = mask => (mask & 0b11) !== 0 && [...Array(kinds.length).keys()].every(k => !(mask & (1 << k)) || allowed.has(k));
+  const limitSets = [
+    { max_products: 20, max_basis_points: 50, groups: 400 },   // two products allowed
+    { max_products: 1, max_basis_points: 10000, groups: 400 }, // one product allowed
+    { max_products: 20, max_basis_points: 50, groups: 200 },   // one product allowed (0.5 %)
+  ];
+  let cases = 0;
+  for (const limits of limitSets) for (let a = 0; a < 64; a += 1) for (let b = 0; b < 64; b += 1) for (const extra of [0, 1, 2, 3]) {
+    const blockers = new BlockerCollection();
+    for (const [id, mask] of [['11', a], ['12', b]]) for (let k = 0; k < kinds.length; k += 1) if (mask & (1 << k)) blockers.add(kinds[k](id));
+    if (extra & 1) blockers.add(new Blocker(BLOCKER_CODES.FULL_RECORD_INVALID, 'Unknown store term', { store_native_id: '9' }));
+    if (extra & 2) blockers.add(new Blocker(BLOCKER_CODES.VARIANT_COMBINATION_INVALID, VARIANT_STRUCTURE_COMBINATION_MESSAGES[0], { native_product_id: 13 }));
+    const before = [...blockers.blockers];
+    const expected = [['11', a], ['12', b]].filter(([, mask]) => qualifies(mask)).map(([id]) => id);
+    const exceeded = automaticQuarantineLimitExceeded({ count: expected.length, maxProducts: limits.max_products, maxBasisPoints: limits.max_basis_points, exportedProductGroups: limits.groups });
+    const result = resolveAutomaticQuarantine({ blockers, policy: { ...policy({ max_products: limits.max_products, max_basis_points: limits.max_basis_points }) }, exportedProductGroups: limits.groups });
+    if (expected.length && exceeded) {
+      assert.equal(result.limitExceeded, true);
+      assert.deepEqual(blockers.blockers.slice(0, before.length), before);
+      assert.equal(blockers.blockers.length, before.length + 1);
+      assert.equal(blockers.blockers.at(-1).code, BLOCKER_CODES.AUTOMATIC_QUARANTINE_LIMIT_EXCEEDED);
+      assert.equal(result.productIds.size, 0);
+    } else {
+      assert.deepEqual([...result.productIds], expected);
+      assert.deepEqual(blockers.blockers, before.filter(blocker => !expected.includes(blocker.details.native_product_id)));
+    }
+    cases += 1;
+  }
+  assert.equal(cases, 3 * 64 * 64 * 4);
+  const v1 = new BlockerCollection();
+  v1.add(kinds[0]('11'));
+  const unchanged = resolveAutomaticQuarantine({ blockers: v1, policy: { schema: 'bp.catalog.anomaly-publication-policy/1', version: 1, rules: {}, unknown_action: 'BLOCK_RUN' }, exportedProductGroups: 400 });
+  assert.equal(unchanged.productIds.size, 0);
+  assert.equal(v1.blockers.length, 1);
 });

@@ -2,9 +2,9 @@
 //
 // Applies the acceptance rules of IdentityStore.ensureProduct / ensureVariant
 // (src/catalog/identity/store.mjs) to every product row of a spool WITHOUT writing:
-// it uses only the existing read primitives. A conflict reported here is exactly a
-// row that the production FULL mapper would reject with FULL_MAPPER_IDENTITY_CONFLICT.
-// Alias matches are reported conservatively. Nothing is written to IdentityStore,
+// it uses only the existing read primitives. Every row that the production FULL mapper
+// would reject with FULL_MAPPER_IDENTITY_CONFLICT is reported. The check is
+// conservative: alias matches (accepted by ensureVariant) are reported too, for review. Nothing is written to IdentityStore,
 // the catalog, or the spool.
 import { normalizeSku } from '../domain/sku.mjs';
 import { IdentityStore } from './store.mjs';

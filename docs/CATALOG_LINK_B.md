@@ -143,12 +143,17 @@ v1.1 amendment) Link B, without importing exporter code:
 - requires every reviewed target to be a reviewed acceptance case and re-derives it:
   `exclude_product` — exact sorted SKU set; `exclude_variant` — variant exists with the
   expected SKU, is not default, and a sibling remains; the variant is then removed from
-  the expected projection;
+  the expected projection (a stale target is `LINK_B_SOURCE_STATE_INVALID`, exit 1);
 - for an automatically quarantined group inside its scope, its own reconstruction must
   hit a variant-structure defect; a clean reconstruction, or an unlisted in-scope defect,
   is `LINK_B_SOURCE_STATE_INVALID`;
 - checks every chunk row: excluded products → `LINK_B_QUARANTINE_LEAK`, excluded variant
   IDs → `LINK_B_EXCLUSION_LEAK`.
+
+Product IDs in the policy and in the evidence must be JSON strings of decimal digits;
+any other type is rejected. A missing or mismatched policy, or invalid exclusion
+evidence (shape, types, limits, counts, overlap), is an input error: no report, exit 2.
+Both FAIL (exit 1) and error (exit 2) stop the run; only PASS (exit 0) continues.
 
 The report adds `publication_exclusions` (policy digest, reviewed/automatic counts,
 automatic entries verified in scope).

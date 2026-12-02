@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { runExportPipeline } from '../src/export/pipeline.mjs';
-import { verifyLinkB } from '../../../src/catalog/link-b/verifier.mjs';
+import { verifyLinkB, parseLinkBPublicationPolicy } from '../../../src/catalog/link-b/verifier.mjs';
 import {
   createFixtureDir,
   writeFixture,
@@ -210,4 +210,113 @@ test('Link B CLI accepts --publication-policy and requires it for exclusion spoo
   assert.match(JSON.parse(missing.stdout).error, /publication policy is required/);
   const relative = cli([...base, '--publication-policy=relative.yaml']);
   assert.equal(relative.status, 2);
+});
+
+// rebind() rewrites only these four files; restoring them keeps the spool's modes.
+function snapshotEvidence(ready) {
+  const names = ['manifest.json', 'source-acceptance.json', 'anomaly-report.json', 'preflight.json'];
+  const saved = new Map(names.map(name => [name, fs.readFileSync(path.join(ready, name))]));
+  return () => { for (const [name, bytes] of saved) writePrivate(path.join(ready, name), bytes); };
+}
+
+const verify = (config, ready, work, policyPath = config.anomalyPublicationPolicyPath) =>
+  verifyLinkB({ spoolPath: ready, collisionConfigPath: config.collisionConfigPath, publicationPolicyPath: policyPath, workRoot: work });
+
+// Re-binds a spool to a different reviewed list (as an inconsistent exporter would)
+// so the independent Link B re-derivation is the only remaining check.
+function rebindReviewed(ready, work, reviewed, reviewedGroups) {
+  const policyBytes = Buffer.from(publicationPolicyV2Text({ reviewed }));
+  const policyPath = path.join(work, 'rebound-policy.yaml');
+  fs.writeFileSync(policyPath, policyBytes);
+  rebind(ready, { reviewedGroups, policyBytes, mutateManifest: manifest => { manifest.publication_exclusions.reviewed = reviewed; } });
+  return policyPath;
+}
+
+test('B1: automatic quarantine evidence with a non-string product ID is rejected', async t => {
+  const { config, ready, work } = await exportSpool(t, { policyText: publicationPolicyV2Text(), dataset: mergeDatasets(fillerProducts(500), brokenDefaultProduct(500)) });
+  rebind(ready, { mutateManifest: m => { const e = m.publication_exclusions; e.automatic.push({ ...e.automatic[0], native_product_id: 10499 }); e.automatic_limit.exported_product_groups = 600; e.excluded_product_count = 2; } });
+  assert.throws(() => verify(config, ready, work), /automatic quarantine entry is invalid/);
+});
+
+test('B1: Link B policy parser rejects a non-string reviewed product ID', () => {
+  const good = publicationPolicyV2Text({ reviewed: [productEntry] });
+  assert.equal(parseLinkBPublicationPolicy(good).reviewed_exclusions[0].native_product_id, '700');
+  assert.throws(() => parseLinkBPublicationPolicy(good.replace('"native_product_id":"700"', '"native_product_id":700')), /reviewed exclusion identity is invalid/);
+});
+
+test('Link B re-derives a stale reviewed exclude_product independently', async t => {
+  const { config, ready, work } = await exportSpool(t, { policyText: publicationPolicyV2Text({ reviewed: [productEntry] }), dataset: mergeDatasets(fillerProducts(2), simpleProduct({ nid: 700, model: 'HELD-700' })) });
+  const policyPath = rebindReviewed(ready, work, [{ ...productEntry, expected_skus: ['OTHER-700'] }], ['700']);
+  const report = verify(config, ready, work, policyPath);
+  assert.equal(report.status, 'FAIL');
+  assert.ok(report.mismatches.some(m => m.code === 'LINK_B_SOURCE_STATE_INVALID' && /stale reviewed exclude_product 700/.test(m.message)), JSON.stringify(report.mismatches));
+});
+
+test('Link B re-derives stale reviewed exclude_variant (wrong SKU, default, missing) independently', async t => {
+  const { config, ready, work } = await exportSpool(t, { policyText: publicationPolicyV2Text({ reviewed: [variantEntry] }), dataset: configurableProduct(710, 81, [81, 82, 83]) });
+  const restore = snapshotEvidence(ready);
+  const variants = [
+    { ...variantEntry, expected_sku: 'WRONG' },
+    { ...variantEntry, native_variant_id: '710|opts:27=81', expected_sku: 'CFG-710-81' },
+    { ...variantEntry, native_variant_id: '710|opts:27=99', expected_sku: 'CFG-710-99' },
+  ];
+  for (const entry of variants) {
+    restore();
+    const policyPath = rebindReviewed(ready, work, [entry], ['710']);
+    const report = verify(config, ready, work, policyPath);
+    assert.equal(report.status, 'FAIL', JSON.stringify(entry));
+    assert.ok(report.mismatches.some(m => m.code === 'LINK_B_SOURCE_STATE_INVALID' && m.message === `stale reviewed exclude_variant ${entry.native_variant_id}`), JSON.stringify(report.mismatches));
+  }
+});
+
+test('Link B rejects a group count that does not reconcile with exported authorities', async t => {
+  const { config, ready, work } = await exportSpool(t, { policyText: publicationPolicyV2Text(), dataset: mergeDatasets(fillerProducts(500), brokenDefaultProduct(500)) });
+  rebind(ready, { mutateManifest: m => { m.publication_exclusions.automatic_limit.exported_product_groups = 300; } });
+  assert.throws(() => verify(config, ready, work), /does not reconcile with exported authorities/);
+});
+
+test('Link B rejects automatic evidence overlapping a reviewed exclusion', async t => {
+  const dataset = mergeDatasets(fillerProducts(250), brokenDefaultProduct(500), simpleProduct({ nid: 700, model: 'HELD-700' }));
+  const { config, ready, work } = await exportSpool(t, { policyText: publicationPolicyV2Text({ reviewed: [productEntry] }), dataset });
+  rebind(ready, { reviewedGroups: ['700'], mutateManifest: m => { m.publication_exclusions.automatic[0].native_product_id = '700'; } });
+  assert.throws(() => verify(config, ready, work), /overlaps a reviewed exclusion/);
+});
+
+test('Link B rejects malformed exclusion evidence shapes and counts', async t => {
+  const { config, ready, work } = await exportSpool(t, { policyText: publicationPolicyV2Text(), dataset: mergeDatasets(fillerProducts(250), brokenDefaultProduct(500)) });
+  const restore = snapshotEvidence(ready);
+  const cases = [
+    [m => { m.publication_exclusions.extra = 1; }, /evidence shape is invalid/],
+    [m => { m.publication_exclusions.schema = 'other/1'; }, /evidence shape is invalid/],
+    [m => { m.publication_exclusions.automatic = {}; }, /automatic quarantine evidence is invalid/],
+    [m => { m.publication_exclusions.automatic_limit.max_products = 21; }, /limit evidence differs from policy/],
+    [m => { m.publication_exclusions.automatic[0].blocker_codes = ['VARIANT_DEFAULT_INVALID']; }, /automatic quarantine entry is invalid/],
+    [m => { m.publication_exclusions.automatic[0].blocker_messages = ['Unknown store term']; }, /automatic quarantine entry is invalid/],
+    [m => { m.publication_exclusions.automatic.push({ ...m.publication_exclusions.automatic[0] }); m.publication_exclusions.automatic_limit.exported_product_groups = 600; }, /unique and sorted/],
+    [m => { m.publication_exclusions.excluded_product_count = 2; }, /counts do not reconcile/],
+    [m => { m.publication_exclusions.excluded_variant_count = 1; }, /counts do not reconcile/],
+  ];
+  for (const [mutate, pattern] of cases) {
+    restore();
+    rebind(ready, { mutateManifest: mutate });
+    assert.throws(() => verify(config, ready, work), pattern, String(mutate));
+  }
+});
+
+test('Link B narrow policy parser fails closed on unsupported or invalid input', () => {
+  const good = publicationPolicyV2Text({ reviewed: [productEntry, variantEntry] });
+  parseLinkBPublicationPolicy(good);
+  const cases = [
+    [good.replace('version: 2', 'version: 2\nversion: 2'), /duplicate publication policy key/],
+    [good.replace('reviewed_exclusions:', 'reviewed_exclusions:\n  - {not json}'), /invalid publication policy JSON mapping/],
+    [`${good}\nextra_section: 1\n`, /unsupported publication policy structure/],
+    [good.replace('bp.catalog.anomaly-publication-policy/2', 'bp.catalog.anomaly-publication-policy/1'), /not a valid policy\/2 document/],
+    [good.replace('"max_products":20', '"max_products":0'), /automatic quarantine rule is invalid/],
+    [good.replace('"reviewed_source":"review:test"', '"reviewed_source":"owner"'), /reviewed exclusion identity is invalid/],
+    [good.replace('"expected_skus":["HELD-700"]', '"expected_skus":[]'), /expected_skus are invalid/],
+    [good.replace('"native_variant_id":"710|opts:27=82"', '"native_variant_id":"711|opts:27=82"'), /reviewed variant exclusion is invalid/],
+    [good.replace('"native_product_id":"710"', '"native_product_id":"700"').replace('"native_variant_id":"710|', '"native_variant_id":"700|'), /reviewed exclusions overlap/],
+    [Buffer.from(good), /must be UTF-8 text/],
+  ];
+  for (const [source, pattern] of cases) assert.throws(() => parseLinkBPublicationPolicy(source), pattern, String(source).slice(0, 80));
 });

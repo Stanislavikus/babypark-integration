@@ -1,6 +1,6 @@
 # Catalog anomaly rules
 
-Status: RUNBOOK — `publication-policy.yaml` (schema v2) is loaded by the Drupal exporter, sender and Link B; other files here are governance documentation
+Status: RUNBOOK — `publication-policy.yaml` (schema v2) is read by the Drupal exporter and Link B and hashed by the sender; other files here are governance documentation
 Applies to: catalog anomaly policy files in this directory
 Supersedes: none
 Last verified: 2026-09-27; policy v2 2026-12-01
@@ -57,9 +57,9 @@ Those actions require an authorized administrator/reviewer.
 
 ## Runtime status
 
-`publication-policy.yaml` is the machine-readable runtime policy, loaded by the Drupal
-exporter (decisions), the D2b sender (digest parity with the release) and Link B
-(independent verification). Its exact bytes are bound into every spool, the signed run
+`publication-policy.yaml` is the machine-readable runtime policy, read by the Drupal
+exporter (decisions), hashed by the D2b sender (digest parity with the release) and
+parsed independently by Link B (verification). Its exact bytes are bound into every spool, the signed run
 header and IdentityStore config authority; any change requires the reviewed
 `identity-set-config-hash` operation before the next FULL.
 

@@ -560,9 +560,12 @@ A v1 policy file remains valid and keeps exact v1 behaviour.
    `apps/drupal-exporter/src/anomaly/publication-exclusions.mjs`, and every other
    blocker carrying its `native_product_id` is either such a blocker or the derived
    `VARIANT_DEFAULT_INVALID` "Product must have exactly one default variant".
-   Any other blocker class, any blocker without product scope, or a count above
-   `max_products` or above `max_basis_points` / 10000 of exported product groups keeps
-   every blocker (`AUTOMATIC_QUARANTINE_LIMIT_EXCEEDED` is added) — the run stays blocked.
+   A product with any other blocker class carrying its `native_product_id` does not
+   qualify. Blockers without a string product scope, or scoped to a non-qualifying
+   product, are never removed and keep the run blocked; qualifying products are still
+   listed in the evidence. A qualifying count above `max_products` or above
+   `max_basis_points` / 10000 of exported product groups keeps every blocker
+   (`AUTOMATIC_QUARANTINE_LIMIT_EXCEEDED` is added) — the run stays blocked.
    Production values: 20 products, 50 basis points (owner decision 2026-12-01).
 2. `reviewed_exclusions` — owner-reviewed entries bound to exact IDs and SKUs:
    `exclude_product {native_product_id, expected_skus (sorted), reason, reviewed_source}`
