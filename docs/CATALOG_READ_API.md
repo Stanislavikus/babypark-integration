@@ -16,7 +16,7 @@ freshness verdict, or rule about what may be said to a customer.
 - `GET /health` → `{ "ok": true }` (no auth, no data).
 - `POST /api/catalog/read/v1/<operation>` with `Authorization: Bearer <token>` and a JSON object body:
   - `status` — no arguments;
-  - `searchProducts` — `query`, `language`, `limit` (default 5, clamped to 10). Returned as a
+  - `searchProducts` — `query`, `language`, `limit` (positive safe integer; default 5; values above 10 reduced to 10; anything else 400). Returned as a
     navigation projection only: `product_id`, `title`, `url`, `brand` per result plus `query` and
     `count`. No prices, availability, quantities, offers, provenance or match mode; a filtered exact
     SKU looks the same as an unknown one. Result membership follows the existing CatalogService
@@ -40,6 +40,22 @@ document and the transport authorize nothing beyond returning those method resul
 
 If no CURRENT generation exists at start, the process exits and systemd restarts it every 5 s until
 one is published; at runtime the same condition is a 503.
+
+## Release composition and deployment preconditions
+
+- The transport depends on the catalog schema of the running ingest. Production generations are
+  catalog schema 6 (CatalogService release `e63a4dfc`); repository `main` reads schema 7 and would
+  fail at start with `CATALOG_SCHEMA_MISMATCH`. The release is therefore the exact tree of commit
+  `c10203fe47e7895a71c2bbc44d8f7beb56dd2872` (schema 6, Slice B1 methods present) plus only the two
+  new files `src/catalog/read-api/server.mjs` and `scripts/catalog-read-api.mjs` from the merged
+  commit, added without overwriting, with a release manifest listing every overlay blob. When the
+  ingest moves to a new schema, rebuild the transport release from the matching tree; until then
+  the transport answers 503.
+- Search titles and URLs follow CatalogService language fallback: a product without text in the
+  requested language may return another language's title and URL.
+- Before production start, register `/etc/babypark-catalog-read-api.env` (secret token) and the unit
+  in `config/storage-policy.yaml` / infrastructure registry per Agreement §2.0a, and record the
+  deployment in the server handbook.
 
 ## Deployment
 
