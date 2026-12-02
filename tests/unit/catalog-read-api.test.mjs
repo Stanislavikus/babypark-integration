@@ -230,3 +230,36 @@ test('doc is a RUNBOOK and adds no freshness threshold or customer-statement rul
   assert.match(doc, /^Status: RUNBOOK/m);
   assert.equal(/36 h|may be stated|max_age|not visible to the caller/i.test(doc), false);
 });
+
+test('a JSON null body and a non-Bearer authorization prefix are rejected', async () => {
+  const nullBody = await fetch(`${base}/api/catalog/read/v1/status`, { method: 'POST', headers: { authorization: `Bearer ${TOKEN}` }, body: 'null' });
+  assert.deepEqual([nullBody.status, await nullBody.json()], [400, { ok: false, error: 'READ_API_ARGS_INVALID' }]);
+  assert.equal((await call('status', {}, { authorization: `Basic12${TOKEN}` })).status, 401);
+  assert.equal((await call('status', {}, { authorization: `bearer ${TOKEN}` })).status, 401);
+});
+
+test('traceability rows are terminal with all six §6 columns', () => {
+  const doc = readFileSync(new URL('../../docs/CATALOG_READ_API_FIT_20261202.md', import.meta.url), 'utf8');
+  const section = doc.split('## Traceability')[1];
+  const rows = section.split('\n').filter(line => line.startsWith('|') && !/^\|\s*-/.test(line)).slice(1);
+  assert.ok(rows.length >= 5);
+  for (const row of rows) {
+    const cells = row.split('|').slice(1, -1).map(cell => cell.trim());
+    assert.equal(cells.length, 6, row);
+    assert.equal(cells[5], 'DONE', row);
+  }
+});
+
+test('alternatives scan has the §1 minimum fields and its SHA-256 is bound in the fit note', async () => {
+  const { createHash } = await import('node:crypto');
+  const scanBytes = readFileSync(new URL('../../docs/CATALOG_READ_API_OPTIONS_20261202.md', import.meta.url));
+  const scan = scanBytes.toString('utf8');
+  assert.match(scan, /^UTC scan timestamp: \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/m);
+  assert.match(scan, /^## Discovery sources and queries$/m);
+  assert.match(scan, /\| Candidate \| Version \/ license \| R1 \| R2 \| R3 \| R4 \| R5 \| R6 \| Integration burden \| Result \|/);
+  assert.match(scan, /Datasette/);
+  assert.match(scan, /MCP/);
+  const digest = createHash('sha256').update(scanBytes).digest('hex');
+  const fit = readFileSync(new URL('../../docs/CATALOG_READ_API_FIT_20261202.md', import.meta.url), 'utf8');
+  assert.ok(fit.includes(digest), 'fit note binds the scan digest');
+});
