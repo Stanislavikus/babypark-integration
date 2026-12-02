@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Read-only CatalogService adapter for the local n8n AI Agent (temporary until Magento).
-// Env: CATALOG_STORAGE_DIR, CATALOG_READ_HOST, CATALOG_READ_PORT, CATALOG_READ_TOKEN,
+// Read-only CatalogService transport for the local n8n AI Agent (temporary until Magento).
+// Env: CATALOG_STORAGE_DIR, CATALOG_READ_HOST, CATALOG_READ_PORT, CATALOG_READ_TOKEN.
 import { CatalogReader } from '../src/catalog/sqlite/generation.mjs';
 import { CatalogService } from '../src/catalog/service/catalog-service.mjs';
 import { startReadApiServer } from '../src/catalog/read-api/server.mjs';

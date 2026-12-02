@@ -1,54 +1,67 @@
-// Read-only HTTP adapter exposing an allowlist of existing CatalogService methods
-// to the local n8n AI Agent (temporary until Magento). No new search, store or state:
-// every operation is a direct call of an already tested CatalogService method on the
-// accepted CURRENT generation through CatalogReader (which follows CURRENT switches).
+// Read-only HTTP transport exposing an allowlist of existing CatalogService methods to the local
+// n8n AI Agent (temporary until Magento). No new search, store, state, write path, freshness
+// verdict or customer-statement rule: price/availability facts are returned only through the
+// existing frozen Slice B1 fact methods (docs/CATALOG_FACTUAL_CONTRACTS.md), which carry their own
+// FACT / UNANSWERABLE / NOT_FOUND status. Product search is returned as a navigation projection
+// (identifier, title, URL, brand) without prices, availability, quantities or provenance.
 import crypto from 'node:crypto';
 import http from 'node:http';
 
 export const READ_API_PREFIX = '/api/catalog/read/v1/';
 export const MAX_BODY_BYTES = 16 * 1024;
 export const MAX_SEARCH_LIMIT = 10;
+export const TOKEN_PATTERN = /^[A-Za-z0-9_-]{32,256}$/;
 const LAYERS = Object.freeze(['taxonomy', 'content', 'commercial', 'stock']);
+// CatalogService input-validation codes; every other CATALOG_* code is a server-side condition.
+export const CLIENT_ERROR_CODES = Object.freeze(new Set([
+  'CATALOG_INPUT_INVALID', 'CATALOG_INPUT_OUT_OF_RANGE', 'CATALOG_LANGUAGE_INVALID',
+  'CATALOG_QUERY_INVALID', 'CATALOG_SELECTOR_INVALID', 'CATALOG_INVALID_ARGUMENT',
+]));
 
 const pick = (args, names) => Object.fromEntries(
   names.filter(name => args[name] !== undefined).map(name => [name, args[name]])
 );
 
-function clampLimit(args) {
-  const out = { ...args };
+function badRequest(code) {
+  return Object.assign(new Error(code), { code, readApiStatus: 400 });
+}
+
+function searchArgs(args) {
+  const out = pick(args, ['query', 'language', 'limit']);
   if (out.limit === undefined) out.limit = 5;
   if (!Number.isSafeInteger(out.limit) || out.limit < 1) throw badRequest('READ_API_LIMIT_INVALID');
   out.limit = Math.min(out.limit, MAX_SEARCH_LIMIT);
   return out;
 }
 
+// Navigation-only projection of searchProducts (no dynamic facts, no provenance).
+export function searchNavigation(result) {
+  const { catalog, results, query, match_mode: matchMode, count, exact_match_filtered: exactMatchFiltered } = result ?? {};
+  return {
+    catalog,
+    query: query ?? null,
+    match_mode: matchMode ?? null,
+    count: count ?? null,
+    exact_match_filtered: exactMatchFiltered ?? null,
+    results: (Array.isArray(results) ? results : []).map(item => ({
+      product_id: item?.product_id ?? null,
+      title: item?.title ?? null,
+      url: item?.url ?? null,
+      brand: typeof item?.brand === 'string' ? item.brand : item?.brand?.name ?? null,
+    })),
+  };
+}
+
 // Operation name -> call of an existing CatalogService method with allowlisted arguments.
 export const READ_OPERATIONS = Object.freeze({
   status: s => s.status(),
-  searchProducts: (s, a) => s.searchProducts(clampLimit(pick(a, [
-    'query', 'language', 'includeUnavailable', 'availability',
-    'minPriceMinor', 'maxPriceMinor', 'limit',
-  ]))),
-  getProduct: (s, a) => s.getProduct(pick(a, ['productId', 'sku', 'url'])),
-  getVariant: (s, a) => s.getVariant(pick(a, ['variantId', 'sku'])),
-  getOffers: (s, a) => s.getOffers(pick(a, ['variantIds', 'skus'])),
-  getStoreStock: (s, a) => s.getStoreStock(pick(a, ['variantId', 'sku', 'storeIds', 'activeOnly'])),
+  searchProducts: (s, a) => searchNavigation(s.searchProducts(searchArgs(a))),
   getProductPriceFact: (s, a) => s.getProductPriceFact(pick(a, ['productId'])),
   getAvailableVariantsFact: (s, a) => s.getAvailableVariantsFact(pick(a, ['productId'])),
-  compareProducts: (s, a) => s.compareProducts(pick(a, ['selectors'])),
-  lookupSku: (s, a) => {
-    if (typeof a.sku !== 'string' || !a.sku.trim()) throw badRequest('READ_API_SKU_REQUIRED');
-    return s.lookupSku(a.sku);
-  },
-  getStores: (s, a) => s.getStores(pick(a, ['activeOnly', 'storeIds'])),
+  getVariantPriceListFact: (s, a) => s.getVariantPriceListFact(pick(a, ['productId'])),
 });
 
-function badRequest(code) {
-  return Object.assign(new Error(code), { code, readApiStatus: 400 });
-}
-
-// Compact projection of the CatalogService catalog metadata (no verdict): the consumer
-// (n8n IF node) decides freshness from these existing fields.
+// Compact projection of the CatalogService catalog metadata (existing fields only, no verdict).
 export function catalogMeta(catalog) {
   const layers = catalog?.layers ?? {};
   return {
@@ -81,16 +94,22 @@ function send(res, status, body) {
 
 export function createReadApiHandler({ service, token, now = () => Date.now(), log = () => {} }) {
   if (!service) throw new TypeError('service is required');
-  if (typeof token !== 'string' || token.length < 32) throw new TypeError('token must be at least 32 characters');
+  if (typeof token !== 'string' || !TOKEN_PATTERN.test(token)) {
+    throw new TypeError('token must be 32-256 characters of [A-Za-z0-9_-]');
+  }
   return (req, res) => {
     const started = now();
-    const op = req.url?.startsWith(READ_API_PREFIX) ? req.url.slice(READ_API_PREFIX.length) : null;
-    const finish = (status, body) => { send(res, status, body); log({ op, status, ms: now() - started, code: body?.error ?? null }); };
+    const requested = req.url?.startsWith(READ_API_PREFIX) ? req.url.slice(READ_API_PREFIX.length) : null;
+    const op = requested !== null && Object.hasOwn(READ_OPERATIONS, requested) ? requested : null;
+    const finish = (status, body) => {
+      send(res, status, body);
+      log({ op: op ?? (requested === null ? null : 'UNKNOWN'), status, ms: now() - started, code: body?.error ?? null });
+    };
     if (req.method === 'GET' && req.url === '/health') return finish(200, { ok: true });
     const auth = req.headers.authorization ?? '';
     if (!auth.startsWith('Bearer ') || !safeEqual(auth.slice(7), token)) return finish(401, { ok: false, error: 'READ_API_UNAUTHORIZED' });
     if (req.method !== 'POST') return finish(405, { ok: false, error: 'READ_API_METHOD' });
-    if (!op || !Object.hasOwn(READ_OPERATIONS, op)) return finish(404, { ok: false, error: 'READ_API_UNKNOWN_OPERATION' });
+    if (!op) return finish(404, { ok: false, error: 'READ_API_UNKNOWN_OPERATION' });
     const chunks = [];
     let size = 0;
     let aborted = false;
@@ -111,9 +130,10 @@ export function createReadApiHandler({ service, token, now = () => Date.now(), l
         const { catalog, ...data } = READ_OPERATIONS[op](service, args);
         return finish(200, { ok: true, operation: op, catalog: catalogMeta(catalog), data });
       } catch (error) {
-        if (error?.readApiStatus === 400 || /^CATALOG_/.test(error?.code ?? '')) {
-          return finish(400, { ok: false, error: error.code ?? 'READ_API_BAD_REQUEST' });
+        if (error?.readApiStatus === 400 || CLIENT_ERROR_CODES.has(error?.code)) {
+          return finish(400, { ok: false, error: error.code });
         }
+        if (/^CATALOG_[A-Z_]+$/.test(error?.code ?? '')) return finish(503, { ok: false, error: error.code });
         return finish(500, { ok: false, error: 'READ_API_INTERNAL' });
       }
     });
@@ -125,7 +145,12 @@ export function startReadApiServer({ host, port, ...options }) {
   server.headersTimeout = 10_000;
   server.requestTimeout = 15_000;
   return new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(port, host, () => resolve(server));
+    const onError = error => reject(error);
+    server.once('error', onError);
+    server.listen(port, host, () => {
+      server.off('error', onError);
+      server.on('error', error => { process.stderr.write(`catalog-read-api server error: ${error.code ?? error.message}\n`); });
+      resolve(server);
+    });
   });
 }
