@@ -2,12 +2,73 @@
 
 Status: EVIDENCE — operational/current-state record; not normative contract authority.
 Applies to: repository-wide operational and campaign state tracking.
-Supersedes: `docs/CURRENT_STATE.md` at campaign base `1b2545ac5189184b435a58f2e944fe83dafb99cc`, blob `757ce5ef9111643bcb07ad5ee7bafa8872c5f85d`.
-Last updated: 2026-12-01
+Supersedes: `docs/CURRENT_STATE.md` at canonical main `d3906ea46f6d0f5cdaf64a15267c70cb9465af39`, blob `2570bd9e3806a02a53d4bd4bc68b11410c557aa4`.
+Last updated: 2026-12-02
 Owner: BabyPark
 Source of truth for operational facts: production runtime + verified repository evidence.
 
-## 2026-12-01 — Product-scoped isolation Phase 1 (Draft PR #180)
+## 2026-12-02 — PR #180 owner acceptance: Catalog Fresh FULL PASS
+
+PR #180 is merged in canonical `main` (`d3906ea46f6d0f5cdaf64a15267c70cb9465af39`).
+The owner accepted the production Fresh FULL and recovery result on 2026-12-02.
+The accepted Fresh FULL used the immutable exporter release from PR #180:
+commit `d3906ea46f6d0f5cdaf64a15267c70cb9465af39`, TREE
+`5dc5245e19d72ef2e1b30d7b1d1edca4b6f2ac24`, release directory
+`/opt/babypark-exporter/releases/20261202T094151Z-d3906ea` on
+`server2181.babypark.ua`, and RELEASE.json SHA-256
+`9440e12ff2e1713f1dfdb227d2c3b7b1616c57f6b16364f1af505adfe5430d9c`.
+
+- Accepted run: `133939bc_66cf_43fd_b412_bf654178cef1`, final sequence 176,
+  source epoch `drupal-prod-v1`, IdentityStore revision 65696,
+  `identity_ahead=0`.
+- CatalogService is active and `CURRENT` at
+  `g_df2004880f69c15403e178643b536f1f1c4afae44a88fa38`; `PREVIOUS` remains
+  `g_bcd3c2836b25ab4252f8f5510c769f260e0597092fea8aff`.
+- Previously completed Link A and Link B remain accepted: both PASS with zero
+  mismatches; Link B contains 33 reviewed exclusions and zero automatic
+  exclusions. They were not rerun during the final cleanup.
+- The accepted recovery set and scratch-only CURRENT archive remain on
+  `server2181.babypark.ua` under
+  `/var/backups/babypark-integration/operations/catalog-fresh-full-20261202/offhost-backup/`.
+  Their SHA-256 values are respectively
+  `cb08a4f1958b1dcafb73a2b1250eaaf497cc2ea014c67d3b343f7641ebf0b3e1` and
+  `4dfdc685122827b74d189d7c81e88ab8a647bf3fd0eb1845df116ed8da39a2a5`.
+  Scratch restore had already passed (`ok=true`, `state=CURRENT`, revision
+  65696); it was not repeated for cleanup. Duplicate ciphertexts on Chatwoot
+  were removed only after hash comparison, with the pre-removal checksum
+  manifest retained outside `offhost-out`.
+- The recovery key is retained in the rehearsal root-only GNUPGHOME and backed
+  up on laptop-Huawei as a Windows DPAPI CurrentUser-protected blob. GPG 2.4.4
+  restored the backup into an isolated keyring and decrypted both retained
+  ciphertext archives to `/dev/null`; no private key bytes or plaintext
+  archive contents were persisted by that check. The original OpenPGP secret
+  subkey is not packet-passphrase-protected; the rehearsal keyring is protected
+  by root-only directory permissions. The temporary OpenSSH transfer key was
+  created, revoked and removed after transfer; its public fingerprint and
+  lifecycle are recorded in the server handbook.
+  The DPAPI CurrentUser backup can be restored only when the same existing
+  Windows user profile is available; a different Windows account/profile cannot
+  decrypt it.
+- The abandoned run `18b23558_2517_422a_b10a_85e57c888582`, its exact spool,
+  and the unreferenced building generation `g_65279f4f67787bd5a5218c76c978e159808ccf422e8ec9eb`
+  were removed after checking that they were not active or referenced by
+  CURRENT/PREVIOUS. CURRENT, PREVIOUS, active backups and both recovery
+  archives remain preserved. The server handbook records the cleanup and
+  recovery details at
+  `/var/backups/babypark-integration/operations/customizations/integrations/catalog/OWNER_ACCEPTANCE_CLEANUP_20261202.md`.
+- Catalog synchronization scheduling and AI Seller remain OFF. No buyer
+  messages were used, and this acceptance did not activate an AI workflow or
+  customer-facing action.
+
+Final result: **FRESH CATALOG — PRODUCTION PASS; OWNER ACCEPTED.** The final
+cleanup did not repeat Fresh FULL, Link A/B, or scratch restore.
+
+## Historical 2026-12-01 — Product-scoped isolation Phase 1 (PR #180)
+
+This status snapshot and its next-step plan were current before the production
+run and owner acceptance above. The plan is superseded by the 2026-12-02
+accepted result; the original rationale and earlier failed-run evidence below
+are retained as history.
 
 Production trigger (2026-12-01): the first FRESH replacement FULL after PR #179
 (exporter release `20261130T130000Z-6a139fc`, spool `snapshot-1796159842903913`,
