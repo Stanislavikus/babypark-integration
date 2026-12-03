@@ -7,23 +7,27 @@ Last updated: 2026-12-03
 Owner: BabyPark
 Source of truth for operational facts: production runtime + verified repository evidence.
 
-## 2026-12-03 — Agreement amendment: AI Seller natural consultation (Draft, not merged)
+## 2026-12-03 — Agreement amendment: AI Seller natural consultation (Draft PR #183, not merged)
 
 RISK CLASSIFICATION: HEAVY (§7.0: amendment of this repository's governance).
 
 The owner chose free natural consultation as the final AI Seller direction and forbade a return to a templated seller. This amendment of `docs/AI_WORKING_AGREEMENT.md`, based on canonical `main` `506a623f357d85afed5f60124356e5aa1c6b756f`, adds:
 
-- §4.1: free consultation text on official n8n, with deterministic substitution of verified product facts, names, and links; a form constraint; closed phrases or handoff for statements free text cannot carry; freshness and final-authorization semantics; functional acceptance of free text; and change classes. All §2.0a, §4, ownership, handoff, money, and activation duties are unchanged.
-- §3: forward-only closure of a missing pre-code go-ahead. No backdated authorization.
+- §4.1: two parts of an AI Seller message, accepted differently.
+  - Product facts are deterministic: prices, availability, and variant prices come from the send-time re-read; names and links come from the same sealed generation without another request; structural markers `[P1]`/`[P2]` are allowed; a form constraint applies; freshness and final-authorization semantics apply.
+  - Natural consultation text is accepted by frozen functional tests that cover every fact category. No proof that the model never errs is required, and a blacklist is not evidence. An observed violation is a functional FAIL with a focused retest.
+  - Change classes: prompt, phrase, or model changes within the approved provider, terms, and data scope need only functional tests and the owner's activation permission. A new provider or expanded data scope follows §§1–3. The composer stays HEAVY.
+- §3: forward-only closure of code written before its scan, fit note, or go-ahead, when the code is not yet in production use: record the deviation, freeze a current native-first scan and fit, then a present-dated go-ahead. No rewrite is needed only to restore the order of steps. No backdating. New work never starts without its own scan, fit, and go-ahead.
 - §8: the single owner-named freshness-tolerance exception.
-- §7.0 pointer and §13 regression rows.
+- §4 and §7.0 pointers, and §13 regression rows (133 base rows retained, 21 added).
 
-When merged, it becomes true that:
+HEAVY R1 on `ccc389519052e5309c67fccb6c689f28c8748145` (rehearsal, Node 24.21.0: 1325/1325 PASS) returned AMEND with three wording classes (B1 late scan/fit/GO recovery, B2 scope of the functional-only change class, B3 deterministic facts versus tested free text). All three are fixed together in the next commit.
 
-- the AI Seller age bound may be set from the measured 24 h schedule interval, the measured successful export-to-seal duration of 13 min 52 s (owner-reported 2026-12-03), and an owner-named tolerance. The proposed 26 h bound (93 600 000 ms) implies a tolerance of 1 h 46 min 08 s;
-- the catalog read adapter in PR #182 can receive a present-dated go-ahead naming its fit digest and exact code basis.
+Nightly catalog export: the schedule is enabled at a 24 h interval. The 2026-12-03 run was stopped by the RAM safety guard. The measured successful export-to-seal duration is 13 min 52 s (owner-reported 2026-12-03). This supersedes, for current state, the 2026-12-02 note below that catalog synchronization scheduling was off; that note stays as history. The proposed AI Seller bound of 26 h (93 600 000 ms) equals 24 h + 13 min 52 s + an owner-named tolerance of 1 h 46 min 08 s. No seven-day statistics are required.
 
-NEXT STEP after merge: re-pin PR #182 onto the new `main`, refresh its scan and fit against the merged §4.1, obtain the digest-bound pre-code go-ahead for the composer and the forward-only go-ahead for the adapter, implement the composer with targeted regressions, then freeze the PR #182 manifest and run HEAVY R1 plus isolated R2. Merge, adapter install, n8n import, the §4.1 item 5 functional tests, and production activation each keep their own owner permission. Production was not changed.
+When merged, it becomes true that the AI Seller may publish free consultation text under §4.1, and that the catalog read adapter in PR #182 can be retained through §3 forward-only closure.
+
+NEXT STEP after merge: re-pin PR #182 onto the new `main`. Record the adapter deviation, freeze a current scan and fit for the adapter and the composer, and obtain present-dated owner go-aheads naming those digests and the exact code basis. Implement the composer with targeted regressions, then freeze the PR #182 manifest and run HEAVY R1 plus isolated R2. Merge, adapter install, n8n import, §4.1 item 5 functional tests, and production activation each keep their own owner permission. Production was not changed.
 
 ## 2026-12-02 — PR #180 owner acceptance: Catalog Fresh FULL PASS
 
