@@ -2,29 +2,75 @@
 
 Status: EVIDENCE — records what is and is not proven; does not backdate owner approval.
 Applies-to: Draft PR #182 HEAVY campaign and combined n8n seller launch package.
-Supersedes: `docs/AI_SELLER_PRE_CODE_AUTHORIZATION_RECORD_20261203.md` blob `0235c792e20d613dbf699d1ab89b7ed8770db4d5` at `13993c6d6e24a78b9f83d241e7413d00994a5949`.
+Supersedes: `docs/AI_SELLER_PRE_CODE_AUTHORIZATION_RECORD_20261203.md` blob `d3627a446d34e22d801b112c8a18aa082eabb2d3` at `fc7c851722000dfe7b9d6fa165adf5c0a4771e3c`.
+Governance: canonical `main` `4b21cd57b856c0384f9b53862083cc57207214ba`, Agreement blob `d145e58f250eec99f3c18f3888b4317fda005800`, §3 «Code written before its scan, fit note, or pre-code go-ahead».
+
+## Re-pin
+
+PR #182 was rebased cleanly onto `main` `4b21cd5` on 2026-12-03 (Agreement §8). Old and new commit identities:
+
+| Before rebase | After rebase | Subject |
+|---|---|---|
+| `1c3bd0e` | `4daa320` | read-only HTTP adapter |
+| `99884ce` | `b8893e7` | transport only |
+| `060fac8` | `d2ee358` | reject unknown arguments |
+| `137292c` | `a2af3b2` | §1 scan, §6 traceability |
+| `c718948` | `9c5bf97` | HEAVY evidence batch |
+| `bc03ae7` | `ee62753` | §4 send-time fact gate |
+| `13993c6` | `9314e84` | bind sent facts to re-reads |
+| `fc7c851` | `df5f5f4` | scan and fit refresh R2 |
+
+Code and evidence files are byte-identical to `fc7c851`. Only `docs/AI_WORKING_AGREEMENT.md` and `docs/CURRENT_STATE.md` differ, as merged on `main`.
+
+## §3 step 1 — recorded deviations
+
+**Deviation 1: catalog read adapter.** Written 2026-12-02 from 17:13:10Z (`1c3bd0e`) to 21:35:28Z (`c718948`). Missing when it was written: the §3 fit note (first added afterwards at `060fac8`, 17:53:01Z), the §1 scan (first added afterwards at `137292c`, 18:07:23Z), and a digest-bound owner go-ahead. The chat quotation in PR comment 7353075920 at 17:13:46Z names no digest and came after the first commit. Code basis: the blobs in `docs/CATALOG_READ_API_FIT_20261202.md`. The adapter is not installed on any host, and its unit and env file are only `PLANNED`.
+
+**Deviation 2: send-gate code.** Written 2026-12-03 at 08:35:25Z (`bc03ae7`) and 13:06:56Z (`13993c6`). Missing: for `bc03ae7`, the scan and fit; for both commits, a digest-bound owner go-ahead. The first scan and fit (`5f9db194…`, `9e097611…`) were added in `13993c6` together with code, and were later superseded. Code basis: the blobs in `docs/AI_SELLER_RESPONSE_AUTHORIZATION_FIT_20261203.md`. The seller export is inactive. An earlier inactive export was imported for readback only, and it serves no buyer traffic.
+
+Since this record, neither code basis is extended, deployed, or used until the go-ahead below is given (§3 step 1).
 
 ## Recorded owner quotations (not retroactive GO)
 
 | Source | UTC | Wording (summary) | What it is **not** |
 |--------|-----|-------------------|---------------------|
-| PR #182 comment 7353075920 | 2026-12-02T17:13:46Z | Chat «GO на минимальный адаптер…» in manifest v1 | Not a digest-bound pre-code authorization after HEAVY reclassification (`docs/CATALOG_READ_API_FIT_20261202.md`) |
+| PR #182 comment 7353075920 | 2026-12-02T17:13:46Z | Chat «GO на минимальный адаптер…» in manifest v1 | Not a digest-bound pre-code authorization |
 | Owner chat (checkpoint) | 2026-12-02T22:01:03Z | Connect combined candidate incl. expert button; assign final acceptance | Operational prep only; not merge/activation GO |
 | Owner instruction to this campaign | 2026-12-03 | Close §4 send gate in same bounded campaign | Implementation mandate within review; **not** merge/deploy/buyer GO |
-| Owner correction of the six send-gate defects | 2026-12-03T12:44:00Z | Fix the reproduced authorization, graph, HTTP, freshness, branch, and §1/§3 gaps in one package | Not a digest-bound pre-code GO. It names neither scan `5f9db194bf8065d7202ff532d0c9e7e5ed1a8ae2590787d2305263d5e4f57c52` nor fit `9e097611a3e36e14d3d447d0e82bd65fcc43f8d6d63c9a5b872e95aac2d9e46e` |
-| Owner direction on the consultation format | 2026-12-03T14:52:00Z | Keep the V3.2 R2 consultation with `[P1]`/`[P2]`; a blacklist is not proof; closed natural phrases; no second LLM call; one prompt paragraph; 26 h to be confirmed from logs; correct Joolz and the schedule statement | Not a digest-bound pre-code GO. The refreshed scan `0fea4a6387545d39c6967d4d520cc2e7468f35f4e00731f29d0996080fe08444` and fit `4fc67e4b8a2ceef3815e304b4a0e1cd2e00d1344c81b543db4201e862347a343` were frozen after it |
+| Owner correction of the six send-gate defects | 2026-12-03T12:44:00Z | Fix the reproduced authorization, graph, HTTP, freshness, branch, and §1/§3 gaps in one package | Not a digest-bound pre-code GO |
+| Owner direction on the consultation format | 2026-12-03T14:52:00Z | Keep the V3.2 R2 consultation with `[P1]`/`[P2]`; closed natural phrases; no second LLM call; one prompt paragraph | Not a digest-bound pre-code GO |
+| Owner decisions after the merge of PR #183 | 2026-12-03 | Natural seller final; 26 h bound approved; re-pin, §3 closure, refresh scan and fit, one GO package | Not a digest-bound pre-code GO. It came before the digests below existed |
+
+## §3 steps 2–4 — go-ahead package
+
+The owner go-ahead must be dated when it is given and name every digest and blob below. Normalization for every SHA-256: UTF-8, LF line endings, single final newline.
+
+**A. Catalog read adapter — keep-existing**
+
+- Scan `docs/CATALOG_READ_API_OPTIONS_20261202.md` SHA-256 `06586bf96940f618d317add6dc0b281718840ef1b26af5b41e9b36519d079e32`
+- Fit `docs/CATALOG_READ_API_FIT_20261202.md` SHA-256 `cd323811a916fe7f0b2f5efcd3a5cde86fdac8b999a8bb83cd63406d7721713c`
+- Code basis: the seven blobs listed in that fit.
+
+**B. Composer — integrate (retains the existing send-gate code)**
+
+- Scan `docs/AI_SELLER_RESPONSE_AUTHORIZATION_OPTIONS_20261203.md` SHA-256 `78078b195a641ef627bdcdd9363f163f465e1ec5abd9843faa4d52cbfe61e04c`
+- Fit `docs/AI_SELLER_RESPONSE_AUTHORIZATION_FIT_20261203.md` SHA-256 `8e3835fbfba11c2ae4d69b827b82adfc0b643446eb81772a713a4712e070fe10`, including the schema, the closed phrases, the appended prompt paragraph, and `catalogMaxAgeMs = 93600000`
+- Functional acceptance set `docs/AI_SELLER_FUNCTIONAL_ACCEPTANCE_SET_20261203.md` SHA-256 `eb0971a37d2e6b463dc40e05ea21dfac1be10d4261aa18384d9906b85c0fc866`
+- Code basis: the seven blobs listed in that fit.
+
+The commit and tree that carry this package are reported with the PR #182 description and are named in the go-ahead.
+
+**Scope of the go-ahead.** It authorizes retaining both code bases and implementing the composer, the `catalogMaxAgeMs` value, and their tests in the inactive export. It does not authorize merge, adapter install, n8n import, activation, the live synthetic run, or buyer traffic.
 
 ## What **is** proven today
 
-- Formal exact-tree required checks on the earlier PR #182 HEAD `c7189489…` (manifest v5, 1351 tests on Node 24.21.0) per comment 7359976043. That run is not this correction's tree.
-- Focused tests of the corrected export, `tests/unit/ai-seller-send-fact-gate.test.mjs` and `tests/unit/ai-seller-send-workflow-export.test.mjs`, on Node v22.23.5. The full suite and Node 24.21.0 were not rerun.
-- inactive n8n import + readback equalities (CONFIG_BASIS SHA bundle);
-- schema 6 CURRENT observation `CURRENT_SCHEMA_OBSERVATION_20261203.json` (user-supplied archive).
+- Formal exact-tree required checks on the earlier PR #182 HEAD `c7189489…` (manifest v5, 1351 tests on Node 24.21.0) per comment 7359976043. That run is not this tree.
+- Focused tests of the send-gate export at `13993c6` on Node v22.23.5.
+- The inactive n8n import plus readback equalities (CONFIG_BASIS SHA bundle).
+- The schema 6 CURRENT observation `CURRENT_SCHEMA_OBSERVATION_20261203.json` (user-supplied archive).
 
-## Required before merge (unchanged, plus the response-authorization gate)
+## Required before merge
 
-Owner GO bound to: final HEAD/TREE/BASE, governance tuple, **manifest digest**, transport scan `de5913b2bbb59e46b64a6e5831038af835ef87c33ba9cb5c47c559ba477b4690` for the read adapter only, response-authorization scan `0fea4a6387545d39c6967d4d520cc2e7468f35f4e00731f29d0996080fe08444`, fit `docs/AI_SELLER_RESPONSE_AUTHORIZATION_FIT_20261203.md` SHA-256 `4fc67e4b8a2ceef3815e304b4a0e1cd2e00d1344c81b543db4201e862347a343`, the separate adapter authorization, final-gate bundle, HEAVY R1 + isolated R2 ZERO BLOCKERS.
-
-The transport scan does not prove that a stock node cannot authorize the reply. A merge GO does not replace the missing pre-code GO for the composer.
+HEAVY R1 plus isolated R2 with ZERO BLOCKERS on the final HEAD, under a frozen manifest. Then an owner merge go-ahead bound to the final HEAD, TREE, and BASE, the governance tuple, the manifest digest, and the final-gate bundle.
 
 No approval is invented or backdated in this file.

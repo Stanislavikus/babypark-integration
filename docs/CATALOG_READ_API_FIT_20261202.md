@@ -2,20 +2,52 @@
 
 Status: EVIDENCE
 Applies-to: PR #182 (`src/catalog/read-api/server.mjs`, `scripts/catalog-read-api.mjs`, `deploy/catalog-host/systemd/babypark-catalog-read-api.service`, `deploy/catalog-host/catalog-read-api.env.example`, `docs/CATALOG_READ_API.md`)
-Supersedes: `docs/CATALOG_READ_API_FIT_20261202.md` blob `0e6759986858929b5ca5b93ee101ce994486c084` at `bc03ae7f62c8da695cbc5a27d64a8d45b1184799`
+Supersedes: `docs/CATALOG_READ_API_FIT_20261202.md` blob `8770e14a0122608e9a052ffc1513e251bf65c4fe` (SHA-256 `6e08401167f37258e380a6706d3a9dc2b828e7e1943538893bea4c33e2e57d4a`) at `fc7c851722000dfe7b9d6fa165adf5c0a4771e3c`
+Normalization for the SHA-256 binding: UTF-8, LF line endings, single final newline.
+Governance: canonical `main` `4b21cd57b856c0384f9b53862083cc57207214ba`, Agreement blob `d145e58f250eec99f3c18f3888b4317fda005800`.
 
 RISK CLASSIFICATION: HEAVY
 
-## Need and owner decision
+## Recommendation
 
-The existing n8n AI Seller workflow must read product facts from the accepted CatalogService generation. The historical quotation "GO на минимальный адаптер существующего CatalogService, если готового подходящего решения нет. Не создавать новый поиск, новую базу или новый основной workflow." is recorded in PR comment 7353075920 at 2026-12-02T17:13:46Z. Commit `1c3bd0e3b91b1427519b8b675ff0a94960aaa3fd` is 2026-12-02T17:13:10Z. This note does not treat that quotation as a proven pre-code go-ahead.
+**keep-existing** — retain the existing adapter code below under Agreement §3 «Code written before its scan, fit note, or pre-code go-ahead», step 3. The owner go-ahead (step 4) must be dated when it is given and name this note's SHA-256, the scan SHA-256, and the code basis below. It authorizes retaining that code and continuing it within this fit. It does not authorize merge, the systemd unit or env file on the host, adapter start, n8n import, activation, or buyer traffic. Those keep their own gates.
 
-The correction batch is the owner instruction on 2026-12-02 to fix the blocked gate by continuing PR #182 as HEAVY, including the evidence batch and the sender-test synchronization. That instruction does not name this fit-note digest. Merge still needs a later owner go-ahead bound to the final digest, HEAD, tree, base, governance tuple, manifest, and final-gate bundle after HEAVY closure.
+## Need and history
+
+The existing n8n AI Seller workflow must read product facts from the accepted CatalogService generation. The historical quotation "GO на минимальный адаптер существующего CatalogService, если готового подходящего решения нет. Не создавать новый поиск, новую базу или новый основной workflow." is recorded in PR comment 7353075920 at 2026-12-02T17:13:46Z. Commit `1c3bd0e3b91b1427519b8b675ff0a94960aaa3fd` is 2026-12-02T17:13:10Z, before that comment. The quotation names no digest and is not treated as a pre-code go-ahead. The deviation is recorded in `docs/AI_SELLER_PRE_CODE_AUTHORIZATION_RECORD_20261203.md` (deviation 1). The code has not been extended, deployed, or used since that record.
+
+## Exact code basis
+
+Blob OIDs on branch `feat/catalog-read-api-n8n-20261202` re-pinned onto `main` `4b21cd5`. They are byte-identical to the pre-rebase tip `fc7c851722000dfe7b9d6fa165adf5c0a4771e3c`.
+
+| Path | Git blob |
+|---|---|
+| `src/catalog/read-api/server.mjs` | `e664bc45ce10548fbf2cc6aefa8fa7e8b3e31a04` |
+| `scripts/catalog-read-api.mjs` | `121d2da3818da1b6ff6bacb6eba7d970fa896ee7` |
+| `deploy/catalog-host/systemd/babypark-catalog-read-api.service` | `8f2e9057358a7fc6c7534c5f9151d0203bfe7c5a` |
+| `deploy/catalog-host/catalog-read-api.env.example` | `1621219ca432009641c011bdeaf38a6c136f6a00` |
+| `tests/unit/catalog-read-api.test.mjs` | `7ef4c47489a3e0c420e47ad7e190556867ab78f5` |
+| `tests/unit/catalog-read-api-namespace.test.mjs` | `3802601b7ed494a0cfddf3348a46b308bf6456d2` |
+| `tests/unit/catalog-read-api-schema6-composition.test.mjs` | `7a96e335ee5395a6571e5ee8e8c31a5f8cef725a` |
+
+The package commit that carries these blobs and this note is named in the owner go-ahead package in `docs/AI_SELLER_PRE_CODE_AUTHORIZATION_RECORD_20261203.md`.
 
 ## Alternatives scan binding
 
-Scan: `docs/CATALOG_READ_API_OPTIONS_20261202.md`, SHA-256 `de5913b2bbb59e46b64a6e5831038af835ef87c33ba9cb5c47c559ba477b4690`
-(UTF-8, LF, single final newline). Decision: no ready product or OSS candidate meets R1, R2, and R4 together. The minimal transport over existing CatalogService methods is selected.
+Scan: `docs/CATALOG_READ_API_OPTIONS_20261202.md`, SHA-256 `06586bf96940f618d317add6dc0b281718840ef1b26af5b41e9b36519d079e32`, refreshed 2026-12-03T21:53:45Z. Decision: no official stock function and no ready product or OSS candidate meets R1, R2, and R4 together. Retaining the existing minimal transport is selected.
+
+## Architecture-fit fields (§3)
+
+- Bounded use: read-only HTTP transport for the n8n AI Seller over existing CatalogService methods, bound to the host's private Docker bridge address (env example `172.20.29.1`) that the n8n container reaches.
+- BabyPark-owned: the files in the code basis. Separated under §1.4 as a standalone systemd service outside the n8n and Chatwoot images.
+- Version and license: Node built-ins only; no new dependency. n8n `2.49.8` calls it through the stock HTTP Request Tool and HTTP Request nodes.
+- Data and connectivity: the accepted CURRENT catalog generation, read-only; bearer credential `BabyPark Catalog Read API` in n8n; no customer data enters or is stored.
+- Transcript and privacy: none; arguments are not logged.
+- Freshness and fail-closed: B1 envelopes pass unchanged, and `sealed_at` is projected for the AI Seller age bound under Agreement §4.1 item 4. Catalog conditions return 503, and other failures return 500 without details.
+- Concurrency, restart, recovery: stateless; the catalog directory is mounted read-only; restart is a plain systemd restart.
+- Failure isolation and rollback: a down adapter makes the seller's catalog reads fail closed to the specialist handoff. Rollback is stopping and disabling the unit.
+- Custom code: the adapter files only.
+- Why: it is the only candidate that meets R1, R2, and R4, at the cost of one small read-only service.
 
 ## Fit
 

@@ -2,13 +2,27 @@
 
 Status: EVIDENCE — operational/current-state record; not normative contract authority.
 Applies to: repository-wide operational and campaign state tracking.
-Supersedes: `docs/CURRENT_STATE.md` at canonical main `506a623f357d85afed5f60124356e5aa1c6b756f`, blob `b5090c9f562927c9e9202bd260655e56e720b027`.
+Supersedes: `docs/CURRENT_STATE.md` at canonical main `4b21cd57b856c0384f9b53862083cc57207214ba`, blob `1f759b8fb012d3038b1dcc13600bb77800ef0625`.
 
 Last updated: 2026-12-03
 Owner: BabyPark
 Source of truth for operational facts: production runtime + verified repository evidence.
 
-## 2026-12-03 — Agreement amendment: AI Seller natural consultation (Draft PR #183, not merged)
+## 2026-12-03 — PR #182 re-pinned; §3 closure and composer go-ahead package (Draft, not merged)
+
+RISK CLASSIFICATION: HEAVY (§7.0: BabyPark-authored fail-closed HTTP boundary and customer-facing dynamic-fact send gate).
+
+PR #183 merged as `main` `4b21cd57b856c0384f9b53862083cc57207214ba` after HEAVY R1 and isolated R2 returned ZERO BLOCKERS. Agreement blob `d145e58f250eec99f3c18f3888b4317fda005800` now governs, including §4.1 and §3 forward-only closure. PR #182 was rebased cleanly onto that `main`. Code and evidence files are byte-identical to the pre-rebase tip `fc7c851`.
+
+The owner approved the initial catalog age bound of 26 h (93 600 000 ms) = 24 h schedule + 13 min 52 s measured export-to-seal + 1 h 46 min 08 s tolerance, with no multi-day statistics. This replaces the earlier wording below that the bound awaits confirmation from logs.
+
+The deviations are recorded in `docs/AI_SELLER_PRE_CODE_AUTHORIZATION_RECORD_20261203.md`: the catalog read adapter was written before its scan, fit, and go-ahead, and the send-gate code before its go-ahead. Current scans and fits are frozen: the adapter is keep-existing, and the composer is integrate (refresh R3, in §4.1 terms). A §4.1 item 5 functional acceptance set of 24 turns covers every item 1 and item 3 category. That record lists every digest and code blob for one present-dated owner go-ahead. Until it is given, neither code basis is extended, deployed, or used.
+
+When this campaign merges, it becomes true that the natural AI Seller composer, with `catalogMaxAgeMs = 93600000`, and the catalog read adapter are in the repository. They stay inactive until installation and activation permissions.
+
+NEXT STEP: owner go-ahead on the package. Then implement the composer, the bound value, and the targeted regressions in the inactive export; freeze the manifest; run HEAVY R1 plus isolated R2. Merge, adapter install, n8n import, the functional run on inbox 10, and activation each keep their own owner permission. Production was not changed.
+
+## 2026-12-03 — Agreement amendment: AI Seller natural consultation (PR #183, merged as `4b21cd5`)
 
 RISK CLASSIFICATION: HEAVY (§7.0: amendment of this repository's governance).
 

@@ -2,7 +2,7 @@
 
 Status: EVIDENCE — campaign-bound admission and send semantics. Not a new freshness authority for CatalogService.
 Applies-to: n8n workflow `bpAiSellerChatwootHandoffShadowNov23`.
-Supersedes: `docs/AI_SELLER_CATALOG_FRESHNESS_BOUNDARY_20261203.md` blob `ee0a59759d0f2f46a62ec97af264a19379014484` at `13993c6d6e24a78b9f83d241e7413d00994a5949`.
+Supersedes: `docs/AI_SELLER_CATALOG_FRESHNESS_BOUNDARY_20261203.md` blob `a30690178bc91f13f0c368e7e0fe13d5f5d5e499` at `fc7c851722000dfe7b9d6fa165adf5c0a4771e3c`.
 
 ## What FRESH means
 
@@ -19,6 +19,6 @@ Admission and send both fail closed unless:
 - `sealed_at` parses and is not more than two minutes ahead of the check;
 - `now - sealed_at` is within `catalogMaxAgeMs`.
 
-The owner proposes 93 600 000 ms (26 h). The value stays unset until the log confirmation in `docs/AI_SELLER_RESPONSE_AUTHORIZATION_OWNER_DECISIONS_20261203.md` is recorded. The inherited 36-hour expression is not restored.
+The owner approved 93 600 000 ms (26 h) on 2026-12-03 under Agreement §4.1 item 4: 24 h schedule interval + 13 min 52 s measured successful export-to-seal + 1 h 46 min 08 s owner tolerance. Multi-day statistics are not a prerequisite. The export at this commit still holds `={{ null }}`. The composer implementation authorized by the go-ahead in `docs/AI_SELLER_PRE_CODE_AUTHORIZATION_RECORD_20261203.md` sets `93600000` with source `owner-approved-20261203`. The inherited 36-hour expression is not restored.
 
 Price and availability lines still require the send-time product binding in `docs/AI_SELLER_DYNAMIC_FACT_SEND_CONTRACT_20261203.md`.

@@ -1,8 +1,10 @@
-# AI Seller response authorization — fit note, refresh R2
+# AI Seller response authorization — fit note, refresh R3
 
 Status: EVIDENCE
 Applies-to: the send-time composition of the public consultation and private note in the inactive n8n seller workflow `bpAiSellerChatwootHandoffShadowNov23`
-Supersedes: `docs/AI_SELLER_RESPONSE_AUTHORIZATION_FIT_20261203.md` blob `fb60dea1c57f9e1209c4d75e2e39d2188704face` (SHA-256 `9e097611a3e36e14d3d447d0e82bd65fcc43f8d6d63c9a5b872e95aac2d9e46e`) at `13993c6d6e24a78b9f83d241e7413d00994a5949`.
+Supersedes: `docs/AI_SELLER_RESPONSE_AUTHORIZATION_FIT_20261203.md` blob `2f42b87df462b3aa202709919016b69265114664` (SHA-256 `4fc67e4b8a2ceef3815e304b4a0e1cd2e00d1344c81b543db4201e862347a343`) at `fc7c851722000dfe7b9d6fa165adf5c0a4771e3c`.
+Normalization for the SHA-256 binding: UTF-8, LF line endings, single final newline.
+Governance: canonical `main` `4b21cd57b856c0384f9b53862083cc57207214ba`, Agreement blob `d145e58f250eec99f3c18f3888b4317fda005800`. Change class: composer and send gate, HEAVY (Agreement §4.1 change classes).
 
 RISK CLASSIFICATION: HEAVY
 
@@ -10,19 +12,35 @@ Agreement §7.0: the BabyPark-authored Code node decides which price and availab
 
 ## Recommendation
 
-**integrate** — stock n8n nodes plus the minimal extension of the existing Code-node composer described below. The owner pre-code GO must name this note's SHA-256 and the scan SHA-256. It authorizes the code change in the inactive export and its tests only. It does not authorize merge, adapter install, n8n import, workflow activation, or buyer traffic. It does not close the separate open authorization of the catalog read adapter (`docs/CATALOG_READ_API_FIT_20261202.md`).
+**integrate** — stock n8n nodes plus the minimal extension of the existing Code-node composer described below. The existing send-gate code was written before a digest-bound go-ahead. This note is also the §3 «Code written before its scan, fit note, or pre-code go-ahead» step 3 fit for that code, which is retained as the basis of the extension. The owner go-ahead must be dated when it is given and name this note's SHA-256, the scan SHA-256, the functional set SHA-256, and the code basis below. It authorizes retaining that code, the composer change in the inactive export, the `catalogMaxAgeMs` value, and their tests only. It does not authorize merge, adapter install, n8n import, workflow activation, the live synthetic run, or buyer traffic. The catalog read adapter has its own §3 closure in `docs/CATALOG_READ_API_FIT_20261202.md`.
+
+## Exact code basis
+
+Blob OIDs on branch `feat/catalog-read-api-n8n-20261202` re-pinned onto `main` `4b21cd5`. They are byte-identical to the pre-rebase tip `fc7c851722000dfe7b9d6fa165adf5c0a4771e3c`. Deviation 2 in `docs/AI_SELLER_PRE_CODE_AUTHORIZATION_RECORD_20261203.md` records their history.
+
+| Path | Git blob |
+|---|---|
+| `src/ai-seller/send-fact-gate.mjs` | `498cfd111ba887369d542e52b5c4adc0de2d1f9e` |
+| `scripts/patch-ai-seller-send-gate-workflow.mjs` | `f6032b9b1dccbe828cfe908cab3a8b6dbabad12a` |
+| `tests/unit/ai-seller-send-fact-gate.test.mjs` | `a12e8bb157340f7d41d4f34e694ef628bcae0374` |
+| `tests/unit/ai-seller-send-workflow-export.test.mjs` | `77b337c1931f33ab5bb522e850a3d043604b4bbe` |
+| `docs/evidence/ai-seller-combined-candidate-20261203/SELLER_TEST_INACTIVE_SEND_GATE_20261203.json` | `99430d18cd230bd926f7ef2e6e593a44a68855bf` |
+| `docs/evidence/ai-seller-combined-candidate-20261203/WATCHDOG_TEST_INACTIVE.json` | `41f8e223bd6cb8d9b2a2ff09ed719b91b53ce78c` |
+| `docs/evidence/ai-seller-combined-candidate-20261203/V32_R2_RESTORED_CANDIDATE_SYSTEM_PROMPT.txt` | `0c0023936bb0eee52768ca6106c6ad431e306df8` |
 
 ## Binding
 
-- Alternatives scan: `docs/AI_SELLER_RESPONSE_AUTHORIZATION_OPTIONS_20261203.md`, SHA-256 `0fea4a6387545d39c6967d4d520cc2e7468f35f4e00731f29d0996080fe08444`.
+- Alternatives scan: `docs/AI_SELLER_RESPONSE_AUTHORIZATION_OPTIONS_20261203.md`, SHA-256 `78078b195a641ef627bdcdd9363f163f465e1ec5abd9843faa4d52cbfe61e04c` (refresh R3, 2026-12-03T21:53:45Z).
+- Functional acceptance set (§4.1 item 5): `docs/AI_SELLER_FUNCTIONAL_ACCEPTANCE_SET_20261203.md`, SHA-256 `eb0971a37d2e6b463dc40e05ea21dfac1be10d4261aa18384d9906b85c0fc866`.
 - Transport scan `de5913b2bbb59e46b64a6e5831038af835ef87c33ba9cb5c47c559ba477b4690` is a different decision.
 - n8n `2.49.8`, commit `62bb4c7aebe268e748cccc73cb9a4c2cd52d4524`, Sustainable Use License as recorded in the transport scan. Model node `claude-haiku-5-5` unchanged.
-- Owner direction 2026-12-03T14:52Z: keep the V3.2 R2 consultation with `[P1]`/`[P2]`, a blacklist is not proof, closed natural phrases where free text cannot be authorized, no second LLM call, one appended format paragraph, 26 h age bound to be confirmed from existing logs, correct the Joolz and nightly-schedule statements.
+- Owner direction 2026-12-03T14:52Z: keep the V3.2 R2 consultation with `[P1]`/`[P2]`, a blacklist is not proof, closed natural phrases where free text cannot be authorized, no second LLM call, one appended format paragraph, correct the Joolz and nightly-schedule statements.
+- Owner decisions 2026-12-03, after the merge of PR #183: this natural seller is final and a templated seller is not returned to; the catalog age bound is 26 h (93 600 000 ms); keep Haiku 5.5, V3.2 R2, Joolz `all/30`, Ukrainian and Russian, verified product facts, the specialist button, private notes, and the watchdog.
 
 ## Corrected facts
 
 - **Joolz.** The earlier fit said «Joolz is not in this workflow». That was wrong. `Read owner brand_preferences` (Data Table `R5wRvypXCt59BI8U`, owner row `all | Joolz | 30`) feeds `BRAND_PREFERENCES` into the agent prompt. The claims-only output only made the priority unreachable. This design restores it through the V3.2 R2 brand rule, and the model orders `[P1]`/`[P2]`.
-- **Nightly schedule.** The earlier documents said catalog scheduling is off. The owner reports on 2026-12-03 that the nightly export is enabled and that today's run stopped at the RAM safety threshold. That report is recorded as owner-reported. No schedule definition or run log is in the repository, and this agent has no server access to read one.
+- **Nightly schedule.** The earlier documents said catalog scheduling is off. Owner-reported on 2026-12-03: the nightly export is enabled at a 24 h interval, the 2026-12-03 run stopped at the RAM safety threshold, and a successful export-to-seal takes 13 min 52 s.
 
 ## Design
 
@@ -116,7 +134,7 @@ The current system message bytes (SHA-256 `1fd81ea34a81d8184953181611c8b5c0d2774
 
 ### 5. Freshness
 
-The owner proposes `catalogMaxAgeMs = 93600000` (26 h). §8 requires the number to be measured or inherited. The export keeps `={{ null }}`, which fails closed, until the log confirmation in `docs/AI_SELLER_RESPONSE_AUTHORIZATION_OWNER_DECISIONS_20261203.md` is recorded. When the age is exceeded or unset, admission routes to the existing handoff and the send gate refuses: no price or availability is published.
+`catalogMaxAgeMs = 93600000` (26 h) and `catalogMaxAgeSource = owner-approved-20261203` in the Set node `Catalog freshness age bound`. Under Agreement §4.1 item 4 and the §8 exception the bound is 24 h measured schedule interval + 13 min 52 s measured successful export-to-seal + 1 h 46 min 08 s owner-named tolerance; multi-day statistics are not a prerequisite. An observed successful interval longer than the bound is a functional FAIL of the bound. A missed night, like 2026-12-03, exceeds it: from the last `sealed_at` plus 26 h until the next successful seal, admission routes to the existing handoff and the send gate refuses, so no price or availability is published. The composer keeps failing closed on an unset or invalid value.
 
 ## Examples
 
@@ -176,11 +194,11 @@ https://babypark.ua/<url з каталогу>
 
 **F — the model writes a price in free text** («Гарний вибір — [P1], зараз вона коштує 31 990 грн.»). The schema pattern rejects it, the agent error output hands the conversation to the specialist through the existing branch, and the model's text is not published.
 
-## Fail-closed boundary and the known residual
+## Acceptance under Agreement §4.1
 
-Deterministic: every price, availability, variant label, product name, and link that is published comes from catalog envelopes of the send generation within the age bound. Free text cannot contain numerals, currency signs, links, domains, phones, or e-mail addresses. Statements about delivery, payment, discount/BabyCard, characteristics, safety, and ordering have a closed phrase route.
+Product facts are deterministic: every published price, availability statement, variant price, product name, and link comes from catalog envelopes of the send generation within the age bound (items 1 and 4). Free text cannot contain numerals other than the markers, currency signs, links, domains, phones, or e-mail addresses (item 2). These parts are accepted by the targeted regressions below.
 
-Not deterministic: a purely verbal claim in free text, such as «є в наявності» without a card. Under this design free text is not an authorized fact channel: the prompt paragraph, the closed `notes`, and the cards give every such statement an authorized route, and the targeted regressions cover the changed path. Removing the residual entirely requires the fully templated message, which the owner rejected. Accepting this boundary is part of the owner's pre-code GO.
+The natural text is accepted under item 5 by the functional set bound above. Its prompt rules forbid statements of the item 3 categories, and the cards, closed `notes`, and handoff give each of them an authorized route. No proof that the model can never err in free text is required, and a blacklist is not evidence. An observed violation, in the functional run or in operation, is a functional FAIL: the affected path goes to the specialist or stops, the prompt, schema, or closed phrases are corrected, and the affected turns are repeated.
 
 ## Architecture-fit fields (§3)
 
@@ -209,7 +227,9 @@ Extend `tests/unit/ai-seller-send-fact-gate.test.mjs` and `tests/unit/ai-seller-
 9. The system message equals the V3.2 R2 bytes plus exactly the paragraph above. The Data Table → aggregate → prompt edge carrying `BRAND_PREFERENCES` is present. The agent error output still reaches `Read Chatwoot before native bot handoff`. The button title is `Порадитися з експертом`. The watchdog export is byte-unchanged.
 10. The inlined `publicUrl` copy matches the merged module on the C60ac product-URL vectors.
 
-Quality evidence of the V3.2 R2 consultation is reused, not re-run. Live synthetic acceptance on inbox 10 needs its own GO.
+11. The Set node `Catalog freshness age bound` holds `catalogMaxAgeMs = 93600000` and `catalogMaxAgeSource = owner-approved-20261203`. A `sealed_at` older than 93 600 000 ms refuses, and exactly 93 600 000 ms admits.
+
+Quality evidence of the V3.2 R2 consultation is reused, not re-run. The functional set is run on inbox 10 after installation, under its own owner permission.
 
 ## Traceability (§6)
 
@@ -221,6 +241,7 @@ Quality evidence of the V3.2 R2 consultation is reused, not re-run. Live synthet
 | R-CLOSED closed phrases | `notes` enum and renderer | 1, 2, 7 | parse failure → handoff; refusal | NONE | IN PROGRESS — after pre-code GO |
 | R-FORM positive form | schema `pattern` / `maxLength` | 2 | parse failure → handoff | NONE | IN PROGRESS — after pre-code GO |
 | R-HTTP no HTTP in Code | unchanged nodes | existing graph test | n/a | NONE | DONE at `13993c6` |
-| R-FRESH age bound | `catalogAgeReady`, Set node value | 5 | unset or exceeded → handoff / refusal | NONE | IN PROGRESS — value awaits log confirmation |
-| R-KEEP prompt prefix, Joolz, button, handoff, watchdog | export | 9 | n/a | NONE | IN PROGRESS — after pre-code GO |
+| R-FRESH age bound 93 600 000 ms | `catalogAgeReady`, Set node value | 5, 11 | unset or exceeded → handoff / refusal | NONE | IN PROGRESS — after pre-code GO |
+| R-FUNC free-text acceptance | functional set `eb0971a3…` | §4.1 item 5 run on inbox 10 | FAIL → specialist or stop, fix, repeat affected turns | NONE | IN PROGRESS — after install permission |
+| R-KEEP Haiku 5.5, prompt prefix, uk/ru, Joolz `all/30`, button, handoff, private note, watchdog | export | 8, 9 | n/a | NONE | IN PROGRESS — after pre-code GO |
 | R-NOLLM, R-PRIVACY | export | 9 | n/a | NONE | IN PROGRESS — after pre-code GO |
