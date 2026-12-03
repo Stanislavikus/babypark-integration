@@ -31,13 +31,17 @@ NEXT STEP after merge: re-pin PR #182 onto the new `main`. Record the adapter de
 
 ## 2026-12-03 — Combined AI Seller send gate (same campaign as PR #182, not merged)
 
-RISK CLASSIFICATION: HEAVY (unchanged tier for the adapter; n8n Code gate is §1.4 within the same bounded launch campaign).
+## 2026-12-03 — Combined AI Seller send-gate correction (Draft PR #182, not merged)
+
+RISK CLASSIFICATION: HEAVY
+
+Agreement §7.0: the correction changes dynamic-fact freshness, the price sentence that would be sent, and fail-closed customer send behavior. The tier stays HEAVY. This snapshot does not start the HEAVY passes and does not freeze a manifest.
+
+Independent review of `bc03ae7f62c8da695cbc5a27d64a8d45b1184799` is superseded by this correction. The previous composer authorized model text when two catalog snapshots matched, left `Catalog status` pointing at the old admission name, called HTTP from the Code node, and treated `FRESH` as current. The inactive export now binds each sent fact to one `product_id` and one HTTP Request re-read, connects status through `Catalog freshness age bound` to `Catalog layers ready for admission?`, and fails closed while `catalogMaxAgeMs` is unset. Focused tests of that export passed on Node v22.23.5. The full suite and both HEAVY passes are not claimed.
+
+Response-authorization scan SHA-256 `5f9db194bf8065d7202ff532d0c9e7e5ed1a8ae2590787d2305263d5e4f57c52`. Fit SHA-256 `9e097611a3e36e14d3d447d0e82bd65fcc43f8d6d63c9a5b872e95aac2d9e46e`, recommendation PoC-only. The transport scan does not cover this decision, and pre-code GO is still open (`docs/AI_SELLER_RESPONSE_AUTHORIZATION_OWNER_DECISIONS_20261203.md`). No merge, adapter install, workflow activation, or buyer connection. Production was not changed.
 
 Production catalog CURRENT observed schema **6** (`docs/evidence/ai-seller-combined-candidate-20261203/CURRENT_SCHEMA_OBSERVATION_20261203.json`, generation `g_e8ac3f9ef0ed079b1c67bbdb72b3487902ad0a048022cd85`). No schema-7 migration is part of this campaign.
-
-This batch adds §4 send-time dynamic-fact reauthorization for the stock n8n seller path: tested logic in `src/ai-seller/send-fact-gate.mjs`, frozen semantics in `docs/AI_SELLER_DYNAMIC_FACT_SEND_CONTRACT_20261203.md`, B1 admission boundary without inherited 36h in `docs/AI_SELLER_CATALOG_FRESHNESS_BOUNDARY_20261203.md`, and inactive workflow export `docs/evidence/ai-seller-combined-candidate-20261203/SELLER_TEST_INACTIVE_SEND_GATE_20261203.json` (31 nodes). Pre-code authorization is recorded without backdating in `docs/AI_SELLER_PRE_CODE_AUTHORIZATION_RECORD_20261203.md`.
-
-Manifest v5 formal 1351-test evidence is **not** repeated. A new manifest freeze is required after this HEAD for HEAVY R1/R2. No merge, adapter install, workflow activation, or buyer connection. Night sync RAM threshold unchanged.
 
 ## 2026-12-02 — Catalog read API correction (Draft PR #182, not merged)
 

@@ -1,15 +1,20 @@
 /**
- * Send-time dynamic-fact authorization for n8n AI Seller (Agreement §4).
- * Pure logic — mirrored in the n8n Code node body on the seller workflow export.
+ * Send-time binding of customer dynamic facts to one product and one re-read value.
+ * The n8n Code node embeds this file and does not perform HTTP.
+ * Catalog re-reads are official HTTP Request nodes upstream of that code.
  */
 
-const LAYER_NAMES = Object.freeze(['taxonomy', 'content', 'commercial', 'stock']);
+const CLAIM_OPERATION = Object.freeze({
+  price: 'getProductPriceFact',
+  variants: 'getVariantPriceListFact',
+});
+const MAX_CLAIMS = 4;
 
-/** B1-aligned: all four layers answerable without wall-clock age. */
 export function catalogLayersReady(catalog) {
+  const layerNames = ['taxonomy', 'content', 'commercial', 'stock'];
   const layers = catalog?.layers;
   if (!layers) return false;
-  return LAYER_NAMES.every((name) => {
+  return layerNames.every((name) => {
     const layer = layers[name];
     return (
       layer
@@ -21,7 +26,6 @@ export function catalogLayersReady(catalog) {
   });
 }
 
-/** Price / variant facts depend on the commercial layer (docs/CATALOG_FACTUAL_CONTRACTS.md). */
 export function commercialLayerAnswerable(catalog) {
   const commercial = catalog?.layers?.commercial;
   return (
@@ -32,88 +36,47 @@ export function commercialLayerAnswerable(catalog) {
   );
 }
 
-export const PRICE_MENTION_PATTERN = /(?:\d[\d\s]{1,12}\d|\d{2,})\s*(?:грн|uah)|(?:від|от)\s*\d|(?:₴)/iu;
-
-export function textImpliesPriceOrStock(agentText) {
-  if (typeof agentText !== 'string' || agentText.length === 0) return false;
-  if (PRICE_MENTION_PATTERN.test(agentText)) return true;
-  return /\b(IN_STOCK|наявн|в\s+наявності|є\s+в\s+наяв|под\s+заказ|немає\s+в\s+наяв)/iu.test(agentText);
-}
-
-function parseObservation(observation) {
-  if (observation == null) return null;
-  let raw = observation;
-  if (typeof raw === 'object') return raw;
-  if (typeof raw !== 'string') return null;
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return null;
-  }
-}
-
-function envelopeData(parsed) {
-  if (!parsed || parsed.ok !== true) return null;
-  return parsed.data ?? null;
-}
-
 /**
- * Extract last successful catalog tool observations from n8n Agent intermediateSteps.
+ * FRESH is the certification flag written by a FULL. A missed nightly FULL does not clear it.
+ * Recency is sealed_at against an explicit owner max age. Unset age is not a pass.
+ * @returns {string|null} reason when the catalog must not authorize a customer fact
  */
-export function extractFactSnapshots(intermediateSteps) {
-  const steps = Array.isArray(intermediateSteps) ? intermediateSteps : [];
-  const price = new Map();
-  const variants = new Map();
-  for (const step of steps) {
-    const toolName = String(
-      step?.action?.tool
-      ?? step?.tool
-      ?? step?.name
-      ?? '',
-    ).toLowerCase();
-    const observation = parseObservation(step?.observation ?? step?.output);
-    if (!observation) continue;
-    const body = observation?.ok === true ? observation : parseObservation(observation);
-    if (!body?.ok) continue;
-    if (toolName.includes('price') || body.operation === 'getProductPriceFact') {
-      const productId = body.data?.product_id ?? body.data?.productId;
-      if (typeof productId === 'string') price.set(productId, stableFact(body));
-    }
-    if (toolName.includes('variant') || body.operation === 'getVariantPriceListFact') {
-      const productId = body.data?.product_id ?? body.data?.productId;
-      if (typeof productId === 'string') variants.set(productId, stableFact(body));
-    }
+export function catalogAgeReady(catalog, maxAgeMs, nowMs) {
+  if (!catalogLayersReady(catalog) || !commercialLayerAnswerable(catalog)) return 'LAYERS_NOT_READY';
+  if (typeof maxAgeMs !== 'number' || !Number.isSafeInteger(maxAgeMs) || maxAgeMs <= 0) {
+    return 'FRESHNESS_AGE_UNBOUND';
   }
-  return {
-    price: Object.fromEntries(price),
-    variants: Object.fromEntries(variants),
-  };
+  const sealed = Date.parse(catalog?.sealed_at);
+  if (!Number.isFinite(sealed)) return 'SEALED_AT_MISSING';
+  if (typeof nowMs !== 'number' || !Number.isFinite(nowMs)) return 'CLOCK_INVALID';
+  if (sealed > nowMs + 120000) return 'SEALED_AT_IN_FUTURE';
+  if (nowMs - sealed > maxAgeMs) return 'FRESHNESS_AGE_EXCEEDED';
+  return null;
 }
 
-function stableFact(body) {
-  return {
-    catalog: body.catalog ?? null,
-    data: body.data ?? null,
-  };
+export function admissionDecision(body, maxAgeMs, nowMs) {
+  const catalog = body?.ok === true ? body.catalog : null;
+  if (!catalog || typeof catalog.generation_id !== 'string' || catalog.generation_id === '') return 'NO';
+  if (catalogAgeReady(catalog, maxAgeMs, nowMs)) return 'NO';
+  return 'YES';
 }
 
-export function normalizeGeneration(catalog) {
-  if (!catalog || typeof catalog !== 'object') return null;
-  return {
-    generation_id: catalog.generation_id ?? null,
-    sealed_at: catalog.sealed_at ?? null,
-    layers: catalog.layers ?? null,
-  };
+export function admissionExpression() {
+  const source = [catalogLayersReady, commercialLayerAnswerable, catalogAgeReady, admissionDecision]
+    .map((fn) => fn.toString())
+    .join('\n');
+  return `={{ (() => {\n${source}\nreturn admissionDecision($json, $json.catalogMaxAgeMs, Date.now());\n})() }}`;
 }
 
-export function factsEquivalent(before, after) {
-  if (!before?.data || !after?.data) return false;
-  const a = before.data;
-  const b = after.data;
-  if (a.status !== b.status) return false;
-  if (a.reason !== b.reason) return false;
-  if (a.product_id !== b.product_id) return false;
-  return JSON.stringify(a) === JSON.stringify(b);
+export function formatUahMinor(minor) {
+  const negative = minor < 0;
+  const abs = Math.abs(minor);
+  const hryvnia = Math.trunc(abs / 100);
+  const kopiyky = abs % 100;
+  const grouped = String(hryvnia).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  const head = `${negative ? '-' : ''}${grouped}`;
+  if (kopiyky === 0) return head;
+  return `${head},${String(kopiyky).padStart(2, '0')}`;
 }
 
 export function safePublicFallbackUk() {
@@ -124,123 +87,174 @@ export function safePrivateBlockedHint() {
   return 'SKIP';
 }
 
+function customerLanguage(lang) {
+  return lang === 'ru' ? 'ru' : 'uk';
+}
+
+export function renderVerifiedFact(data, lang) {
+  if (!data || data.status !== 'FACT') return null;
+  if (typeof data.product_id !== 'string' || data.product_id === '') return null;
+  const ru = customerLanguage(lang) === 'ru';
+  if (data.reason === 'PRODUCT_NOT_IN_STOCK') {
+    const text = ru
+      ? `Товар ${data.product_id}: нет активных вариантов IN_STOCK (PRODUCT_NOT_IN_STOCK).`
+      : `Товар ${data.product_id}: немає активних варіантів IN_STOCK (PRODUCT_NOT_IN_STOCK).`;
+    return {
+      text,
+      fact: { product_id: data.product_id, kind: 'availability', reason: 'PRODUCT_NOT_IN_STOCK' },
+    };
+  }
+  if (data.reason === 'PRODUCT_PRICE_SINGLE' || data.reason === 'PRODUCT_PRICE_RANGE') {
+    if (data.currency !== 'UAH') return null;
+    const min = data.min_current_minor;
+    const max = data.max_current_minor;
+    if (!Number.isSafeInteger(min) || !Number.isSafeInteger(max) || min < 0 || max < min) return null;
+    if (data.reason === 'PRODUCT_PRICE_SINGLE' && min !== max) return null;
+    if (data.reason === 'PRODUCT_PRICE_RANGE' && min === max) return null;
+    const text = min === max
+      ? `Товар ${data.product_id}: ${formatUahMinor(min)} грн.`
+      : (ru
+        ? `Товар ${data.product_id}: от ${formatUahMinor(min)} до ${formatUahMinor(max)} грн.`
+        : `Товар ${data.product_id}: від ${formatUahMinor(min)} до ${formatUahMinor(max)} грн.`);
+    return {
+      text,
+      fact: {
+        product_id: data.product_id,
+        kind: 'price',
+        currency: 'UAH',
+        min_current_minor: min,
+        max_current_minor: max,
+      },
+    };
+  }
+  if (data.reason === 'VARIANT_PRICE_LIST') {
+    if (data.currency !== 'UAH' || !Array.isArray(data.variants) || data.variants.length === 0) return null;
+    const variants = [];
+    const lines = [];
+    for (const row of data.variants) {
+      if (!row || typeof row.variant_id !== 'string' || row.variant_id === '') return null;
+      if (!Number.isSafeInteger(row.current_minor) || row.current_minor < 0) return null;
+      const label = ru ? 'вариант' : 'варіант';
+      lines.push(`Товар ${data.product_id}, ${label} ${row.variant_id}: ${formatUahMinor(row.current_minor)} грн.`);
+      variants.push({ variant_id: row.variant_id, current_minor: row.current_minor });
+    }
+    return {
+      text: lines.join('\n'),
+      fact: { product_id: data.product_id, kind: 'variants', currency: 'UAH', variants },
+    };
+  }
+  return null;
+}
+
+function refuse(mode, reason) {
+  if (mode === 'AGENT_INTERNAL') {
+    return { authorized: false, reason, content: safePrivateBlockedHint(), facts: [] };
+  }
+  return { authorized: false, reason, content: safePublicFallbackUk(), facts: [] };
+}
+
+function requireCatalog(body, maxAgeMs, nowMs, missingReason, layerReason) {
+  const catalog = body?.ok === true ? body.catalog : null;
+  if (!catalog || typeof catalog.generation_id !== 'string' || catalog.generation_id === '') {
+    return { reason: missingReason };
+  }
+  const age = catalogAgeReady(catalog, maxAgeMs, nowMs);
+  if (age === 'LAYERS_NOT_READY') return { reason: layerReason };
+  if (age) return { reason: age };
+  return { catalog };
+}
+
+function bindClaims(claims, factResponses, sendGeneration) {
+  if (!Array.isArray(claims)) return { reason: 'STRUCTURED_CLAIMS_REQUIRED' };
+  if (claims.length > MAX_CLAIMS) return { reason: 'TOO_MANY_CLAIMS' };
+  const seen = new Set();
+  const used = new Set();
+  const bound = [];
+  for (const claim of claims) {
+    if (!claim || typeof claim !== 'object' || Array.isArray(claim)) return { reason: 'CLAIM_SHAPE_INVALID' };
+    const productId = claim.product_id;
+    const kind = claim.kind;
+    if (typeof productId !== 'string' || productId.trim() === '' || productId !== productId.trim()) {
+      return { reason: 'CLAIM_PRODUCT_INVALID' };
+    }
+    const operation = CLAIM_OPERATION[kind];
+    if (!operation) return { reason: 'CLAIM_KIND_INVALID' };
+    const key = `${kind}\0${productId}`;
+    if (seen.has(key)) return { reason: 'DUPLICATE_CLAIM' };
+    seen.add(key);
+    const matches = [];
+    factResponses.forEach((body, index) => {
+      if (used.has(index) || !body || body.ok !== true || body.operation !== operation) return;
+      if (body.data?.product_id !== productId) return;
+      matches.push(index);
+    });
+    if (matches.length !== 1) return { reason: `CLAIM_NOT_REVERIFIED:${productId}` };
+    const body = factResponses[matches[0]];
+    if (body.catalog?.generation_id !== sendGeneration) return { reason: `FACT_GENERATION_MISMATCH:${productId}` };
+    used.add(matches[0]);
+    bound.push(body);
+  }
+  if (used.size !== factResponses.length) return { reason: 'UNCLAIMED_FACT_RESPONSE' };
+  return { bound };
+}
+
 /**
+ * Authorize a customer or private send from structured claims plus send-time fact envelopes.
+ * Model prose is not an input. Matching catalog snapshots do not authorize a number from text.
  * @param {object} input
  * @param {'BOT_PUBLIC'|'AGENT_INTERNAL'|string} input.mode
- * @param {string} input.agentText
- * @param {object|null} input.admissionCatalog catalog at conversation admission
- * @param {object|null} input.sendCatalog catalog at send boundary (re-read)
- * @param {object} input.agentSnapshots from extractFactSnapshots
- * @param {object} input.sendSnapshots fresh tool-shaped envelopes keyed like agentSnapshots
+ * @param {Array<{product_id:string,kind:string}>|null} input.claims
+ * @param {object|null} input.admissionBody status envelope at admission
+ * @param {object|null} input.sendBody status envelope at send
+ * @param {number|null} input.maxAgeMs owner max sealed_at age; unset fails closed
+ * @param {number} input.nowMs
+ * @param {Array<object>} input.factResponses read-API envelopes from the HTTP Request node
+ * @param {string} [input.lang]
  */
 export function authorizeCustomerFacingSend(input) {
   const {
     mode,
-    agentText,
-    admissionCatalog,
-    sendCatalog,
-    agentSnapshots,
-    sendSnapshots,
-  } = input;
-
-  if (mode === 'AGENT_INTERNAL') {
-    if (textImpliesPriceOrStock(agentText) && Object.keys(agentSnapshots?.price ?? {}).length === 0) {
-      return {
-        authorized: false,
-        reason: 'PRIVATE_PRICE_WITHOUT_TOOL_EVIDENCE',
-        content: safePrivateBlockedHint(),
-      };
-    }
-    return { authorized: true, reason: 'PRIVATE_OK', content: agentText };
+    claims,
+    admissionBody,
+    sendBody,
+    maxAgeMs,
+    nowMs,
+    factResponses,
+    lang,
+  } = input ?? {};
+  if (mode !== 'BOT_PUBLIC' && mode !== 'AGENT_INTERNAL') {
+    return { authorized: false, reason: 'UNKNOWN_MODE', content: safePublicFallbackUk(), facts: [] };
   }
-
-  if (mode !== 'BOT_PUBLIC') {
-    return { authorized: false, reason: 'UNKNOWN_MODE', content: safePublicFallbackUk() };
+  const admission = requireCatalog(
+    admissionBody,
+    maxAgeMs,
+    nowMs,
+    'ADMISSION_SNAPSHOT_MISSING',
+    'ADMISSION_LAYERS_NOT_READY',
+  );
+  if (admission.reason) return refuse(mode, admission.reason);
+  const send = requireCatalog(
+    sendBody,
+    maxAgeMs,
+    nowMs,
+    'SEND_MISSING_GENERATION',
+    'SEND_CATALOG_LAYERS_NOT_READY',
+  );
+  if (send.reason) return refuse(mode, send.reason);
+  if (admission.catalog.generation_id !== send.catalog.generation_id) {
+    return refuse(mode, 'GENERATION_CHANGED_DURING_TURN');
   }
-
-  if (!catalogLayersReady(sendCatalog)) {
-    return { authorized: false, reason: 'SEND_CATALOG_LAYERS_NOT_READY', content: safePublicFallbackUk() };
+  const responses = Array.isArray(factResponses) ? factResponses : [];
+  const binding = bindClaims(claims, responses, send.catalog.generation_id);
+  if (binding.reason) return refuse(mode, binding.reason);
+  if (binding.bound.length === 0) return refuse(mode, 'NO_BOUND_DYNAMIC_FACT');
+  const lines = [];
+  const facts = [];
+  for (const body of binding.bound) {
+    const rendered = renderVerifiedFact(body.data, lang);
+    if (!rendered) return refuse(mode, `FACT_NOT_RENDERABLE:${body.data?.product_id ?? 'unknown'}`);
+    lines.push(rendered.text);
+    facts.push(rendered.fact);
   }
-  if (!commercialLayerAnswerable(sendCatalog)) {
-    return { authorized: false, reason: 'SEND_COMMERCIAL_NOT_ANSWERABLE', content: safePublicFallbackUk() };
-  }
-
-  const admissionGen = admissionCatalog?.generation_id ?? null;
-  const sendGen = sendCatalog?.generation_id ?? null;
-  if (!sendGen) {
-    return { authorized: false, reason: 'SEND_MISSING_GENERATION', content: safePublicFallbackUk() };
-  }
-  if (admissionGen && admissionGen !== sendGen) {
-    return { authorized: false, reason: 'GENERATION_CHANGED_DURING_TURN', content: safePublicFallbackUk() };
-  }
-
-  const priceIds = Object.keys(agentSnapshots?.price ?? {});
-  const variantIds = Object.keys(agentSnapshots?.variants ?? {});
-  const needsToolEvidence = textImpliesPriceOrStock(agentText);
-
-  if (needsToolEvidence && priceIds.length === 0 && variantIds.length === 0) {
-    return {
-      authorized: false,
-      reason: 'DYNAMIC_CLAIM_WITHOUT_TOOL_EVIDENCE',
-      content: safePublicFallbackUk(),
-    };
-  }
-
-  for (const productId of priceIds) {
-    const before = agentSnapshots.price[productId];
-    const after = sendSnapshots?.price?.[productId];
-    if (!after?.data || after.data.status !== 'FACT') {
-      return {
-        authorized: false,
-        reason: `REAUTH_PRICE_NOT_FACT:${productId}`,
-        content: safePublicFallbackUk(),
-      };
-    }
-    if (!factsEquivalent(before, after)) {
-      return {
-        authorized: false,
-        reason: `REAUTH_PRICE_DRIFT:${productId}`,
-        content: safePublicFallbackUk(),
-      };
-    }
-    if (after.catalog?.generation_id && after.catalog.generation_id !== sendGen) {
-      return {
-        authorized: false,
-        reason: `REAUTH_PRICE_GENERATION:${productId}`,
-        content: safePublicFallbackUk(),
-      };
-    }
-  }
-
-  for (const productId of variantIds) {
-    const before = agentSnapshots.variants[productId];
-    const after = sendSnapshots?.variants?.[productId];
-    if (!after?.data) {
-      return {
-        authorized: false,
-        reason: `REAUTH_VARIANT_MISSING:${productId}`,
-        content: safePublicFallbackUk(),
-      };
-    }
-    if (after.data.status === 'FACT' && !factsEquivalent(before, after)) {
-      return {
-        authorized: false,
-        reason: `REAUTH_VARIANT_DRIFT:${productId}`,
-        content: safePublicFallbackUk(),
-      };
-    }
-    if (after.data.status !== 'FACT' && textImpliesPriceOrStock(agentText)) {
-      return {
-        authorized: false,
-        reason: `REAUTH_VARIANT_NOT_FACT:${productId}`,
-        content: safePublicFallbackUk(),
-      };
-    }
-  }
-
-  if (sendSnapshots?.status && sendSnapshots.status.generation_id !== sendGen) {
-    return { authorized: false, reason: 'REAUTH_STATUS_GEN_MISMATCH', content: safePublicFallbackUk() };
-  }
-
-  return { authorized: true, reason: 'SEND_FACTS_REAUTHORIZED', content: agentText };
+  return { authorized: true, reason: 'SEND_FACTS_BOUND', content: lines.join('\n'), facts };
 }

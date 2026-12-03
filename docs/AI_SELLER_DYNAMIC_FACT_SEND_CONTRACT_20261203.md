@@ -1,36 +1,21 @@
 # AI Seller — dynamic fact send authorization (n8n)
 
-Status: EVIDENCE — behavioral contract for combined launch review; aligns with Agreement §4 and `docs/CATALOG_FACTUAL_CONTRACTS.md`.
-Applies-to: stock n8n workflow `bpAiSellerChatwootHandoffShadowNov23` + Catalog Read API + Chatwoot official nodes.
-Supersedes: none (first frozen send-boundary for this path).
+Status: EVIDENCE — behavioral contract for the inactive combined candidate.
+Applies-to: stock n8n workflow `bpAiSellerChatwootHandoffShadowNov23` plus the Catalog Read API.
+Supersedes: `docs/AI_SELLER_DYNAMIC_FACT_SEND_CONTRACT_20261203.md` blob `5f0259630845eca9b1ddb99f17b4a303af5e05c5` at `bc03ae7f62c8da695cbc5a27d64a8d45b1184799`.
 
-## Problem
+## Rule
 
-Agent tools may read price/variant facts mid-turn, but the legacy path only re-checked Chatwoot conversation ownership before `POST /messages`. That is not final dynamic-fact authorization.
+A customer or private dynamic fact is sent only when all of the following are true:
 
-## Frozen send machine (public `BOT_PUBLIC`)
+1. Admission and send each have a status envelope whose `generation_id` is present and identical.
+2. Both catalogs pass the four-layer gate and the owner age bound in `docs/AI_SELLER_CATALOG_FRESHNESS_BOUNDARY_20261203.md`.
+3. The agent output is a structured object with a `claims` array. Each claim is `{ product_id, kind }` where `kind` is `price` or `variants`. There is no other field the sender reads.
+4. The official HTTP Request node `Catalog fact re-read`, using credential `BabyPark Catalog Read API`, has returned exactly one `ok: true` envelope for that product, operation, and send `generation_id`.
+5. The posted line is rendered from that envelope: minor units and currency for a price, or `PRODUCT_NOT_IN_STOCK` when that is the reason. The model's sentence is not copied.
 
-1. **Admission** (unchanged trigger path): `status` → four-layer ready gate (`docs/AI_SELLER_CATALOG_FRESHNESS_BOUNDARY_20261203.md`) → agent run with `returnIntermediateSteps: true`.
-2. **Send boundary** (new, immediately after agent success output, before Chatwoot ownership send check):
-   - `status` re-read on Catalog Read API;
-   - fail closed unless admission/send catalogs pass the four-layer gate and `generation_id` is unchanged;
-   - parse agent `intermediateSteps` for `getProductPriceFact` / `getVariantPriceListFact` observations;
-   - for each cited `product_id`, **re-post** the same fact operations to Catalog Read API at send time;
-   - authorize public text only if fresh envelopes are `FACT` (price) or unchanged `FACT` (variants) and byte-equal to agent-time snapshots on stable fields;
-   - if customer text implies price/stock (UAH patterns or stock phrasing) but no tool evidence exists → **no public send of claims** (safe fallback + expert button);
-   - prompt text alone is never authorization.
-3. **Chatwoot ownership** checks and native handoff/button behavior remain unchanged downstream.
+If any step fails, public content is the existing Ukrainian fallback and private content is `SKIP`. Matching an earlier tool snapshot to a later snapshot does not authorize text. A regular expression over the model text is not used.
 
-## Private `AGENT_INTERNAL`
+The Code node only composes those already fetched envelopes. It does not call HTTP. The seller system message, the model, the specialist button, and the handoff path are unchanged.
 
-If private hint text implies price/stock without tool evidence → emit `SKIP` (existing private usefulness gate). No extra transcript persistence.
-
-## Implementation split
-
-- Tested pure functions: `src/ai-seller/send-fact-gate.mjs` (`tests/unit/ai-seller-send-fact-gate.test.mjs`).
-- n8n **Code** node (§1.4 separated; recorded in combined candidate handbook) mirrors that logic and performs live re-posts via `helpers.httpRequest` with credential `BabyPark Catalog Read API`.
-
-## Explicit non-goals
-
-- No new durable customer-content store; Chatwoot stays transcript authority.
-- No substitute for HEAVY PR #182 closure or owner activation GO.
+This document does not authorize merge, import, or buyer traffic. The open owner decisions are `docs/AI_SELLER_RESPONSE_AUTHORIZATION_OWNER_DECISIONS_20261203.md`.
