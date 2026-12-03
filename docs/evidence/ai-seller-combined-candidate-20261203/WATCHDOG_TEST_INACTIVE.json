@@ -1,0 +1,248 @@
+[
+  {
+    "updatedAt": "2026-11-24T08:01:09.000Z",
+    "createdAt": "2026-11-23T18:45:10.187Z",
+    "id": "bpAiSilenceWatchdogNov23",
+    "name": "BabyPark DEV — AI silence watchdog 45s, ids only (TEMP, SYNTHETIC)",
+    "description": "STANDBY / TEST INBOX 10 ONLY. Same 45-second ids-only watchdog.",
+    "active": false,
+    "isArchived": false,
+    "nodes": [
+      {
+        "id": "564939d5-b339-5141-8a06-e73d7a4f224b",
+        "name": "Called by DEV seller workflow",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.1,
+        "position": [
+          0,
+          0
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      },
+      {
+        "id": "cd2aff33-5659-555e-921f-0773fdc50760",
+        "name": "Wait 45s (ids only)",
+        "type": "n8n-nodes-base.wait",
+        "typeVersion": 1.1,
+        "position": [
+          240,
+          0
+        ],
+        "parameters": {
+          "resume": "timeInterval",
+          "amount": 45,
+          "unit": "seconds"
+        },
+        "webhookId": "06556ecc-db61-5e98-845d-5a5346bef47f"
+      },
+      {
+        "id": "79dc3857-b1ca-5c8e-9ccd-f479d929796c",
+        "name": "Fresh Chatwoot state after wait",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          480,
+          0
+        ],
+        "parameters": {
+          "url": "={{ 'https://chat.babypark.ua/api/v1/accounts/1/conversations/' + $('Called by DEV seller workflow').first().json.conversation_id + '' }}",
+          "authentication": "genericCredentialType",
+          "genericAuthType": "httpHeaderAuth",
+          "options": {}
+        },
+        "credentials": {
+          "httpHeaderAuth": {
+            "id": "bpCwBotStandbyNov29",
+            "name": "BabyPark Chatwoot Bot API (standby)"
+          }
+        }
+      },
+      {
+        "id": "ab4eaccd-f38c-5410-9262-8576121549d7",
+        "name": "Still bot-owned and unanswered?",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.2,
+        "position": [
+          720,
+          0
+        ],
+        "parameters": {
+          "conditions": {
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict",
+              "version": 2
+            },
+            "combinator": "and",
+            "conditions": [
+              {
+                "id": "08a129f2-2dcd-5bb9-97ee-7b0ae96daa5b",
+                "leftValue": "={{ ($json.inbox_id === 10) ? (($json.status === 'pending' && $json.meta?.assignee_type === 'AgentBot' && Number($json.meta?.assignee?.id) === 2 && Number($json.last_non_activity_message?.id) === Number($('Called by DEV seller workflow').first().json.message_id) && Number($json.last_non_activity_message?.message_type) === 0) ? 'YES' : 'NO') : \"NO\" }}",
+                "rightValue": "YES",
+                "operator": {
+                  "type": "string",
+                  "operation": "equals"
+                }
+              }
+            ]
+          },
+          "options": {}
+        }
+      },
+      {
+        "id": "9efdc355-83d7-5dac-a6ac-b75d975be063",
+        "name": "Silence: set TEAM",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          960,
+          0
+        ],
+        "parameters": {
+          "url": "={{ 'https://chat.babypark.ua/api/v1/accounts/1/conversations/' + $('Called by DEV seller workflow').first().json.conversation_id + '/assignments' }}",
+          "authentication": "genericCredentialType",
+          "genericAuthType": "httpHeaderAuth",
+          "options": {},
+          "method": "POST",
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({team_id:1}) }}"
+        },
+        "credentials": {
+          "httpHeaderAuth": {
+            "id": "bpCwBotStandbyNov29",
+            "name": "BabyPark Chatwoot Bot API (standby)"
+          }
+        }
+      },
+      {
+        "id": "a2154c74-eea1-5e02-9826-9d22c6f7ee3e",
+        "name": "Silence: pending to open",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1200,
+          0
+        ],
+        "parameters": {
+          "url": "={{ 'https://chat.babypark.ua/api/v1/accounts/1/conversations/' + $('Called by DEV seller workflow').first().json.conversation_id + '/toggle_status' }}",
+          "authentication": "genericCredentialType",
+          "genericAuthType": "httpHeaderAuth",
+          "options": {},
+          "method": "POST",
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({status:'open'}) }}"
+        },
+        "credentials": {
+          "httpHeaderAuth": {
+            "id": "bpCwBotStandbyNov29",
+            "name": "BabyPark Chatwoot Bot API (standby)"
+          }
+        }
+      }
+    ],
+    "connections": {
+      "Called by DEV seller workflow": {
+        "main": [
+          [
+            {
+              "node": "Wait 45s (ids only)",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Wait 45s (ids only)": {
+        "main": [
+          [
+            {
+              "node": "Fresh Chatwoot state after wait",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Fresh Chatwoot state after wait": {
+        "main": [
+          [
+            {
+              "node": "Still bot-owned and unanswered?",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Still bot-owned and unanswered?": {
+        "main": [
+          [
+            {
+              "node": "Silence: set TEAM",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          []
+        ]
+      },
+      "Silence: set TEAM": {
+        "main": [
+          [
+            {
+              "node": "Silence: pending to open",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "saveDataSuccessExecution": "none",
+      "saveDataErrorExecution": "none",
+      "saveManualExecutions": false,
+      "callerPolicy": "workflowsFromSameOwner"
+    },
+    "staticData": null,
+    "meta": null,
+    "nodeGroups": [],
+    "pinData": {},
+    "versionId": "e5146d76-816e-4ef8-8f9b-60145288f37f",
+    "activeVersionId": null,
+    "versionCounter": 3,
+    "triggerCount": 0,
+    "sourceWorkflowId": null,
+    "tags": [],
+    "shared": [
+      {
+        "updatedAt": "2026-11-28T18:14:31.958Z",
+        "createdAt": "2026-11-28T18:14:31.958Z",
+        "role": "workflow:owner",
+        "workflowId": "bpAiSilenceWatchdogNov23",
+        "projectId": "qFlziTqGRMunOw6m",
+        "project": {
+          "updatedAt": "2026-11-28T20:54:32.075Z",
+          "createdAt": "2026-11-28T16:01:47.037Z",
+          "id": "qFlziTqGRMunOw6m",
+          "name": "Stanislav Begeba <sb.mysignin@gmail.com>",
+          "type": "personal",
+          "icon": null,
+          "description": null,
+          "customTelemetryTags": [],
+          "creatorId": "b9fee382-a938-4b88-8cda-e8a72d994a11"
+        }
+      }
+    ],
+    "versionMetadata": {
+      "name": null,
+      "description": null
+    }
+  }
+]

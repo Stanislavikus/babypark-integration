@@ -1,0 +1,13 @@
+{
+  "observed_utc": "2026-12-03T08:28:02Z",
+  "current_pointer": "catalog.g_e8ac3f9ef0ed079b1c67bbdb72b3487902ad0a048022cd85.sqlite",
+  "pragma_user_version": 6,
+  "catalog_meta": {
+    "schema_version": 6,
+    "generation_id": "g_e8ac3f9ef0ed079b1c67bbdb72b3487902ad0a048022cd85",
+    "state": "ready",
+    "sealed_at": "2026-12-02T16:40:51.330Z"
+  },
+  "catalog_ingest_release": "/opt/babypark-integration/releases/20261002T1038Z-e63a4dfc",
+  "configuration_basis_sha256": "1c1d70764fa05ce3b0d4b5e69659331f24e3277ceb02421a19a6b80726e649fc"
+}
