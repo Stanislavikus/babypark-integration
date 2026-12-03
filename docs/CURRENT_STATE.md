@@ -3,6 +3,7 @@
 Status: EVIDENCE — operational/current-state record; not normative contract authority.
 Applies to: repository-wide operational and campaign state tracking.
 Supersedes: `docs/CURRENT_STATE.md` at canonical main `506a623f357d85afed5f60124356e5aa1c6b756f`, blob `b5090c9f562927c9e9202bd260655e56e720b027`.
+
 Last updated: 2026-12-03
 Owner: BabyPark
 Source of truth for operational facts: production runtime + verified repository evidence.
@@ -30,6 +31,14 @@ When merged, it becomes true that the AI Seller may publish free consultation te
 NEXT STEP after merge: re-pin PR #182 onto the new `main`. Record the adapter deviation, freeze a current scan and fit for the adapter and the composer, and obtain present-dated owner go-aheads naming those digests and the exact code basis. Implement the composer with targeted regressions, then freeze the PR #182 manifest and run HEAVY R1 plus isolated R2. Merge, adapter install, n8n import, §4.1 item 5 functional tests, and production activation each keep their own owner permission. Production was not changed.
 
 ## 2026-12-03 — Combined AI Seller send gate (same campaign as PR #182, not merged)
+
+## 2026-12-03 — AI Seller consultation format: refreshed scan and fit (Draft PR #182, not merged)
+
+RISK CLASSIFICATION: HEAVY
+
+The claims-only composer at `13993c6d6e24a78b9f83d241e7413d00994a5949` removed the V3.2 R2 consultation and printed internal product IDs. Following the owner direction of 2026-12-03T14:52Z, the response-authorization scan and fit note are refreshed. The model writes the consultation without numerals, links, or model names, and marks products `[P1]`/`[P2]`. The composer inserts catalog titles and links from the send generation and price and availability cards from the send-time re-read. Statements free text cannot be authorized to make use a closed phrase set. The prompt gains one format paragraph. Scan SHA-256 `0fea4a6387545d39c6967d4d520cc2e7468f35f4e00731f29d0996080fe08444`, fit SHA-256 `4fc67e4b8a2ceef3815e304b4a0e1cd2e00d1344c81b543db4201e862347a343`, recommendation integrate. This commit is documentation only. The composer is not changed until a pre-code GO names both digests. The catalog read adapter authorization stays separately open.
+
+Corrections: Joolz is in the seller workflow. Data Table `brand_preferences` (row `all | Joolz | 30`) feeds the agent prompt. The earlier statement that it was not was wrong. Nightly schedule: the owner reports that the nightly export is enabled and that today's run stopped at the RAM safety threshold. That replaces the 2026-12-02 statement that catalog scheduling is off. The report is owner-reported and was not read from server logs. The proposed 26 h age bound (93 600 000 ms) awaits confirmation from those logs, and `catalogMaxAgeMs` stays unset, which fails closed. Production was not changed.
 
 ## 2026-12-03 — Combined AI Seller send-gate correction (Draft PR #182, not merged)
 
