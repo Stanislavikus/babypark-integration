@@ -2,10 +2,28 @@
 
 Status: EVIDENCE — operational/current-state record; not normative contract authority.
 Applies to: repository-wide operational and campaign state tracking.
-Supersedes: `docs/CURRENT_STATE.md` at canonical main `d3906ea46f6d0f5cdaf64a15267c70cb9465af39`, blob `2570bd9e3806a02a53d4bd4bc68b11410c557aa4`.
-Last updated: 2026-12-02
+Supersedes: `docs/CURRENT_STATE.md` at canonical main `506a623f357d85afed5f60124356e5aa1c6b756f`, blob `b5090c9f562927c9e9202bd260655e56e720b027`.
+Last updated: 2026-12-03
 Owner: BabyPark
 Source of truth for operational facts: production runtime + verified repository evidence.
+
+## 2026-12-03 — Agreement amendment: AI Seller natural consultation (Draft, not merged)
+
+RISK CLASSIFICATION: HEAVY (§7.0: amendment of this repository's governance).
+
+The owner chose free natural consultation as the final AI Seller direction and forbade a return to a templated seller. This amendment of `docs/AI_WORKING_AGREEMENT.md`, based on canonical `main` `506a623f357d85afed5f60124356e5aa1c6b756f`, adds:
+
+- §4.1: free consultation text on official n8n, with deterministic substitution of verified product facts, names, and links; a form constraint; closed phrases or handoff for statements free text cannot carry; freshness and final-authorization semantics; functional acceptance of free text; and change classes. All §2.0a, §4, ownership, handoff, money, and activation duties are unchanged.
+- §3: forward-only closure of a missing pre-code go-ahead. No backdated authorization.
+- §8: the single owner-named freshness-tolerance exception.
+- §7.0 pointer and §13 regression rows.
+
+When merged, it becomes true that:
+
+- the AI Seller age bound may be set from the measured 24 h schedule interval, the measured successful export-to-seal duration of 13 min 52 s (owner-reported 2026-12-03), and an owner-named tolerance. The proposed 26 h bound (93 600 000 ms) implies a tolerance of 1 h 46 min 08 s;
+- the catalog read adapter in PR #182 can receive a present-dated go-ahead naming its fit digest and exact code basis.
+
+NEXT STEP after merge: re-pin PR #182 onto the new `main`, refresh its scan and fit against the merged §4.1, obtain the digest-bound pre-code go-ahead for the composer and the forward-only go-ahead for the adapter, implement the composer with targeted regressions, then freeze the PR #182 manifest and run HEAVY R1 plus isolated R2. Merge, adapter install, n8n import, the §4.1 item 5 functional tests, and production activation each keep their own owner permission. Production was not changed.
 
 ## 2026-12-02 — PR #180 owner acceptance: Catalog Fresh FULL PASS
 
