@@ -29,6 +29,16 @@ When merged, it becomes true that the AI Seller may publish free consultation te
 
 NEXT STEP after merge: re-pin PR #182 onto the new `main`. Record the adapter deviation, freeze a current scan and fit for the adapter and the composer, and obtain present-dated owner go-aheads naming those digests and the exact code basis. Implement the composer with targeted regressions, then freeze the PR #182 manifest and run HEAVY R1 plus isolated R2. Merge, adapter install, n8n import, §4.1 item 5 functional tests, and production activation each keep their own owner permission. Production was not changed.
 
+## 2026-12-03 — Combined AI Seller send gate (same campaign as PR #182, not merged)
+
+RISK CLASSIFICATION: HEAVY (unchanged tier for the adapter; n8n Code gate is §1.4 within the same bounded launch campaign).
+
+Production catalog CURRENT observed schema **6** (`docs/evidence/ai-seller-combined-candidate-20261203/CURRENT_SCHEMA_OBSERVATION_20261203.json`, generation `g_e8ac3f9ef0ed079b1c67bbdb72b3487902ad0a048022cd85`). No schema-7 migration is part of this campaign.
+
+This batch adds §4 send-time dynamic-fact reauthorization for the stock n8n seller path: tested logic in `src/ai-seller/send-fact-gate.mjs`, frozen semantics in `docs/AI_SELLER_DYNAMIC_FACT_SEND_CONTRACT_20261203.md`, B1 admission boundary without inherited 36h in `docs/AI_SELLER_CATALOG_FRESHNESS_BOUNDARY_20261203.md`, and inactive workflow export `docs/evidence/ai-seller-combined-candidate-20261203/SELLER_TEST_INACTIVE_SEND_GATE_20261203.json` (31 nodes). Pre-code authorization is recorded without backdating in `docs/AI_SELLER_PRE_CODE_AUTHORIZATION_RECORD_20261203.md`.
+
+Manifest v5 formal 1351-test evidence is **not** repeated. A new manifest freeze is required after this HEAD for HEAVY R1/R2. No merge, adapter install, workflow activation, or buyer connection. Night sync RAM threshold unchanged.
+
 ## 2026-12-02 — Catalog read API correction (Draft PR #182, not merged)
 
 RISK CLASSIFICATION: HEAVY
