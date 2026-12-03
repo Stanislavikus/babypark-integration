@@ -2,7 +2,7 @@
 
 Status: EVIDENCE
 Applies-to: PR #182 (`src/catalog/read-api/server.mjs`, `scripts/catalog-read-api.mjs`, `deploy/catalog-host/systemd/babypark-catalog-read-api.service`, `deploy/catalog-host/catalog-read-api.env.example`, `docs/CATALOG_READ_API.md`)
-Supersedes: `docs/CATALOG_READ_API_FIT_20261202.md` at HEAD `137292c55bfcfdb6e9175af443b9ee5e128765be`
+Supersedes: `docs/CATALOG_READ_API_FIT_20261202.md` blob `0e6759986858929b5ca5b93ee101ce994486c084` at `bc03ae7f62c8da695cbc5a27d64a8d45b1184799`
 
 RISK CLASSIFICATION: HEAVY
 
@@ -38,4 +38,4 @@ The unit and `/etc/babypark-catalog-read-api.env` are declared `PLANNED` in `con
 | Token shape | `TOKEN_PATTERN` | charset, length, placeholder, and repeated-token test | values outside `[A-Za-z0-9_-]{32,256}` refuse to start; entropy is not scored | NONE | DONE |
 | Schema 6 composition | commit `c10203fe47e7895a71c2bbc44d8f7beb56dd2872` plus the two adapter files | `catalog-read-api-schema6-composition.test.mjs` | schema export is 6 and the five methods exist on that tree | NONE | DONE |
 | Pre-start registration | `catalog_read_api_unit`, `catalog_read_api_env` | `storage:validate` | classes exist before any production file is created | PLANNED files only; none created | DONE |
-| §4 send-time fact reauth (n8n companion) | `src/ai-seller/send-fact-gate.mjs`, `docs/AI_SELLER_DYNAMIC_FACT_SEND_CONTRACT_20261203.md` | `tests/unit/ai-seller-send-fact-gate.test.mjs` | dynamic claims without tool evidence or fresh FACT mismatch → safe public fallback / private SKIP | NONE (logic); n8n workflow remains inactive | DONE |
+| Response authorization is outside this transport fit | `docs/AI_SELLER_RESPONSE_AUTHORIZATION_OPTIONS_20261203.md` | not this scan | the transport scan does not authorize customer text | NONE | DONE |

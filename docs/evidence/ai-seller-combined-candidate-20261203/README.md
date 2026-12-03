@@ -13,11 +13,12 @@ Applies-to: unified HEAVY campaign (catalog read adapter + stock n8n seller).
 
 | Artifact | Purpose |
 |----------|---------|
-| `SELLER_TEST_INACTIVE_SEND_GATE_20261203.json` | Seller workflow + §4 send gate nodes (31 nodes) |
-| `n8n-send-fact-gate.code.js` | n8n Code node body (§1.4); tested twin in `src/ai-seller/send-fact-gate.mjs` |
-| `../AI_SELLER_DYNAMIC_FACT_SEND_CONTRACT_20261203.md` | Frozen send semantics |
-| `../AI_SELLER_CATALOG_FRESHNESS_BOUNDARY_20261203.md` | B1 admission; **no 36h** |
-| `../AI_SELLER_PRE_CODE_AUTHORIZATION_RECORD_20261203.md` | Pre-code GO record without backdating |
+| `SELLER_TEST_INACTIVE_SEND_GATE_20261203.json` | Inactive seller workflow. Status connects to the renamed admission gate. Facts are re-read by HTTP Request. |
+| `../AI_SELLER_DYNAMIC_FACT_SEND_CONTRACT_20261203.md` | Send semantics: envelope lines only |
+| `../AI_SELLER_CATALOG_FRESHNESS_BOUNDARY_20261203.md` | `FRESH` is not an age; the age field is unset |
+| `../AI_SELLER_RESPONSE_AUTHORIZATION_OPTIONS_20261203.md` | §1 scan for this gate |
+| `../AI_SELLER_RESPONSE_AUTHORIZATION_OWNER_DECISIONS_20261203.md` | Open owner decisions |
+| `../AI_SELLER_PRE_CODE_AUTHORIZATION_RECORD_20261203.md` | What is not a pre-code GO |
 
 Regenerate seller export:
 

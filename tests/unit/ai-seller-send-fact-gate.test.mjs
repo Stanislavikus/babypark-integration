@@ -1,122 +1,103 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  admissionDecision,
   authorizeCustomerFacingSend,
+  catalogAgeReady,
   catalogLayersReady,
-  commercialLayerAnswerable,
-  extractFactSnapshots,
-  factsEquivalent,
+  formatUahMinor,
+  renderVerifiedFact,
   safePublicFallbackUk,
-  textImpliesPriceOrStock,
 } from '../../src/ai-seller/send-fact-gate.mjs';
 
-const FRESH_LAYERS = Object.fromEntries(
-  ['taxonomy', 'content', 'commercial', 'stock'].map((name) => [name, {
-    accepted_watermark: '1796228830556620',
-    freshness_state: 'FRESH',
-    need_full: false,
-    need_reconcile: false,
-  }]),
-);
+const NOW = Date.parse('2026-12-03T12:00:00.000Z');
+const HOUR = 60 * 60 * 1000;
+const FRESH_LAYERS = Object.fromEntries(['taxonomy', 'content', 'commercial', 'stock'].map((name) => [name, {
+  accepted_watermark: '1796228830556620',
+  freshness_state: 'FRESH',
+  need_full: false,
+  need_reconcile: false,
+}]));
 
-const CATALOG = { generation_id: 'g_test', sealed_at: '2026-12-02T00:00:00.000Z', layers: FRESH_LAYERS };
+function catalog(ageMs = HOUR, generation = 'g_test') {
+  return {
+    generation_id: generation,
+    sealed_at: new Date(NOW - ageMs).toISOString(),
+    layers: FRESH_LAYERS,
+  };
+}
 
-const PRICE_FACT = {
-  catalog: CATALOG,
-  data: {
+test('formatUahMinor groups hryvnias and keeps kopiyky', () => {
+  assert.equal(formatUahMinor(4050000), '40 500');
+  assert.equal(formatUahMinor(4050050), '40 500,50');
+});
+
+test('FRESH without an owner age bound is not sendable', () => {
+  const fresh = catalog();
+  assert.equal(catalogLayersReady(fresh), true);
+  assert.equal(catalogAgeReady(fresh, null, NOW), 'FRESHNESS_AGE_UNBOUND');
+  assert.equal(catalogAgeReady(fresh, 0, NOW), 'FRESHNESS_AGE_UNBOUND');
+  assert.equal(catalogAgeReady(fresh, 26 * HOUR, NOW), null);
+  assert.equal(catalogAgeReady(catalog(48 * HOUR), 26 * HOUR, NOW), 'FRESHNESS_AGE_EXCEEDED');
+});
+
+test('admission expression decision fails closed when the snapshot or the age is missing', () => {
+  const body = { ok: true, catalog: catalog(), catalogMaxAgeMs: 26 * HOUR };
+  assert.equal(admissionDecision(body, body.catalogMaxAgeMs, NOW), 'YES');
+  assert.equal(admissionDecision(body, null, NOW), 'NO');
+  assert.equal(admissionDecision({ ok: false }, 26 * HOUR, NOW), 'NO');
+  assert.equal(admissionDecision(null, 26 * HOUR, NOW), 'NO');
+});
+
+test('renderVerifiedFact uses the envelope value and the not-in-stock reason', () => {
+  const price = renderVerifiedFact({
     status: 'FACT',
     reason: 'PRODUCT_PRICE_SINGLE',
     product_id: 'prod_1',
     currency: 'UAH',
     min_current_minor: 4050000,
     max_current_minor: 4050000,
-  },
-};
-
-test('catalogLayersReady rejects stale commercial without wall-clock gate', () => {
-  const bad = {
-    layers: {
-      ...FRESH_LAYERS,
-      commercial: { ...FRESH_LAYERS.commercial, freshness_state: 'STALE' },
-    },
-  };
-  assert.equal(catalogLayersReady(CATALOG), true);
-  assert.equal(catalogLayersReady(bad), false);
-  assert.equal(commercialLayerAnswerable(bad), false);
+  }, 'uk');
+  assert.equal(price.text, 'Товар prod_1: 40 500 грн.');
+  const absent = renderVerifiedFact({
+    status: 'FACT',
+    reason: 'PRODUCT_NOT_IN_STOCK',
+    product_id: 'prod_1',
+    currency: null,
+    min_current_minor: null,
+    max_current_minor: null,
+  }, 'ru');
+  assert.equal(absent.text, 'Товар prod_1: нет активных вариантов IN_STOCK (PRODUCT_NOT_IN_STOCK).');
+  assert.equal(absent.text.includes('в наличии'), false);
 });
 
-test('extractFactSnapshots reads n8n-style tool observations', () => {
-  const steps = [{
-    action: { tool: 'get_price' },
-    observation: JSON.stringify({ ok: true, operation: 'getProductPriceFact', catalog: CATALOG, data: PRICE_FACT.data }),
-  }];
-  const snap = extractFactSnapshots(steps);
-  assert.ok(snap.price.prod_1);
-});
-
-test('textImpliesPriceOrStock detects UAH amounts', () => {
-  assert.equal(textImpliesPriceOrStock('Ціна 40 500 грн'), true);
-  assert.equal(textImpliesPriceOrStock('Порадьте коляску для прогулянок'), false);
-});
-
-test('authorizeCustomerFacingSend passes when fresh facts match tool snapshots', () => {
-  const steps = [{
-    action: { tool: 'get_price' },
-    observation: JSON.stringify({ ok: true, catalog: CATALOG, data: PRICE_FACT.data }),
-  }];
-  const agentSnapshots = extractFactSnapshots(steps);
+test('authorizeCustomerFacingSend refuses a missing admission snapshot', () => {
   const result = authorizeCustomerFacingSend({
     mode: 'BOT_PUBLIC',
-    agentText: 'Модель підходить, ціна 40 500 грн.',
-    admissionCatalog: CATALOG,
-    sendCatalog: CATALOG,
-    agentSnapshots,
-    sendSnapshots: {
-      price: { prod_1: { catalog: CATALOG, data: PRICE_FACT.data } },
-    },
-  });
-  assert.equal(result.authorized, true);
-  assert.equal(result.reason, 'SEND_FACTS_REAUTHORIZED');
-});
-
-test('authorizeCustomerFacingSend fails closed on price in text without tools', () => {
-  const result = authorizeCustomerFacingSend({
-    mode: 'BOT_PUBLIC',
-    agentText: 'Коштує 12 000 грн',
-    admissionCatalog: CATALOG,
-    sendCatalog: CATALOG,
-    agentSnapshots: extractFactSnapshots([]),
-    sendSnapshots: { price: {} },
+    claims: [{ product_id: 'prod_1', kind: 'price' }],
+    admissionBody: null,
+    sendBody: { ok: true, catalog: catalog() },
+    maxAgeMs: 26 * HOUR,
+    nowMs: NOW,
+    factResponses: [],
+    lang: 'uk',
   });
   assert.equal(result.authorized, false);
-  assert.equal(result.reason, 'DYNAMIC_CLAIM_WITHOUT_TOOL_EVIDENCE');
+  assert.equal(result.reason, 'ADMISSION_SNAPSHOT_MISSING');
   assert.equal(result.content, safePublicFallbackUk());
 });
 
-test('authorizeCustomerFacingSend fails on generation drift within the turn', () => {
-  const agentSnapshots = extractFactSnapshots([{
-    action: { tool: 'get_price' },
-    observation: JSON.stringify({ ok: true, catalog: CATALOG, data: PRICE_FACT.data }),
-  }]);
-  const sendCatalog = { ...CATALOG, generation_id: 'g_new' };
+test('stale sealed_at fails even while every layer says FRESH', () => {
   const result = authorizeCustomerFacingSend({
     mode: 'BOT_PUBLIC',
-    agentText: '40 500 грн',
-    admissionCatalog: CATALOG,
-    sendCatalog,
-    agentSnapshots,
-    sendSnapshots: {
-      price: { prod_1: { catalog: sendCatalog, data: PRICE_FACT.data } },
-    },
+    claims: [{ product_id: 'prod_1', kind: 'price' }],
+    admissionBody: { ok: true, catalog: catalog(48 * HOUR) },
+    sendBody: { ok: true, catalog: catalog(48 * HOUR) },
+    maxAgeMs: 26 * HOUR,
+    nowMs: NOW,
+    factResponses: [],
+    lang: 'uk',
   });
+  assert.equal(result.reason, 'FRESHNESS_AGE_EXCEEDED');
   assert.equal(result.authorized, false);
-  assert.equal(result.reason, 'GENERATION_CHANGED_DURING_TURN');
-});
-
-test('factsEquivalent requires identical FACT payloads', () => {
-  assert.equal(factsEquivalent({ data: PRICE_FACT.data }, { data: { ...PRICE_FACT.data } }), true);
-  assert.equal(
-    factsEquivalent({ data: PRICE_FACT.data }, { data: { ...PRICE_FACT.data, max_current_minor: 1 } }),
-    false,
-  );
 });
