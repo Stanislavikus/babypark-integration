@@ -1,7 +1,7 @@
 # V16 → Magento — Drupal parity report (PR #184)
 
 Status: IMPLEMENTATION EVIDENCE — NON-NORMATIVE  
-Last updated: 2026-12-04 (Europe/Vienna)
+Last updated: 2026-12-04 AMEND (Europe/Vienna)
 
 ## Readiness gate
 
@@ -9,8 +9,10 @@ Last updated: 2026-12-04 (Europe/Vienna)
 |---|---|
 | **READY_FOR_MAGENTO_IMPLEMENTATION** | **YES** (core parity; Magento runtime still separate) |
 | Executable Drupal parity | **39 / 39 PASS** (AC=12, AD=12, BG=15) |
+| Legacy category AMEND regressions | **4 / 4 PASS** (independent QA cases) |
 | Core unit tests | **PASS** (13) |
-| Oracle + inventory | **PASS** (41 oracle-group tests, 2026-12-04 Europe/Vienna) |
+| Oracle + inventory | **PASS** (41 oracle-group) |
+| Allow delta guard | **PASS** (`LegacyAutoCategoryPolicyAmendTest`) |
 | Integration scenarios (20) | **NOT_EXECUTABLE** (`verification.status = source_confirmed_only`) |
 | Production Drupal | **UNCHANGED** |
 | PR #184 draft | **YES** |
@@ -51,7 +53,22 @@ composer install
 BABYPARK_V16_ORACLE_GATE=1 ./vendor/bin/phpunit
 ```
 
-Result on PR branch HEAD (2026-12-04 Europe/Vienna): **54 tests, 435 assertions, 1 skipped** (oracle gate hint when env unset on inventory helper), **39/39 executable comparisons PASS**.
+Result after AMEND (2026-12-04 Europe/Vienna):
+
+```bash
+BABYPARK_V16_ORACLE_GATE=1 ./vendor/bin/phpunit
+```
+
+**59 tests, 451 assertions, 0 failures** — 39/39 oracle + 4/4 `LegacyAutoCategoryPolicyAmendTest` + allow fail-closed recheck + 13 core + integration inventory.
+
+### AMEND regression matrix (Drupal expected = PHP actual)
+
+| Case | Expected | Actual (post-AMEND) |
+|---|---|---|
+| No category TIDs, `sku_caps[SKU-A]=8` | allowed, max 8 | PASS |
+| Category 501, parent cap 500=15% | allowed, max 15, matched [500] | PASS |
+| Category 101, caps 101=30 & 100=10 | max 30, matched [101] | PASS |
+| `allowed_tids=[100]`, sku cap 8, global 12 | max 8 | PASS |
 
 ## Contract / function map
 
