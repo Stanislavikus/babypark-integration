@@ -232,38 +232,77 @@ function parseObservation(observation) {
   return value && typeof value === 'object' ? [value] : [];
 }
 
-// These are equality/identity checks against this turn's catalog data, not a
-// semantic word blacklist. Unknown natural-language claims remain §4.1 item 5.
-function identityWords(value) {
-  return typeof value === 'string'
-    ? (value.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}\p{M}]+/gu) ?? [])
-    : [];
+// Catalog identities and checked text use one NFKC, case-insensitive key.
+// Separators are ignored so a known ID remains recognizable when punctuation,
+// whitespace, or case changes are inserted. Unknown natural-language claims
+// remain in the §4.1 item 5 functional acceptance path.
+function normalizedIdentity(value) {
+  if (typeof value !== 'string') {
+    return { key: '', literalKey: '', parts: [], boundaries: new Set(), hasSeparator: false };
+  }
+  const folded = value.normalize('NFKC').toLowerCase();
+  // U+02BC MODIFIER LETTER APOSTROPHE is allowed by the output schema as a
+  // separator, although Unicode classifies it as a letter.
+  const comparable = folded.replace(/\u02bc/gu, '');
+  const parts = comparable.match(/[\p{L}\p{N}\p{M}]+/gu) ?? [];
+  const key = parts.join('');
+  // Preserve token boundaries so short IDs do not match inside unrelated words.
+  const boundaries = new Set([0]);
+  let offset = 0;
+  for (const part of parts) {
+    offset += part.length;
+    boundaries.add(offset);
+  }
+  return {
+    key,
+    literalKey: folded,
+    parts,
+    boundaries,
+    hasSeparator: /[^\p{L}\p{N}\p{M}]/u.test(folded) || folded.includes('\u02bc'),
+  };
 }
 
-function containsWords(words, candidate) {
-  if (!candidate.length || candidate.length > words.length) return false;
-  return words.some((_, i) => i + candidate.length <= words.length
-    && candidate.every((part, j) => words[i + j] === part));
+function containsNormalizedIdentity(value, key, allowSubstring = false) {
+  const candidate = normalizedIdentity(value);
+  if (!candidate.key || !key) return false;
+  let offset = 0;
+  while (offset <= candidate.key.length - key.length) {
+    const found = candidate.key.indexOf(key, offset);
+    if (found < 0) return false;
+    const end = found + key.length;
+    if (allowSubstring || (candidate.boundaries.has(found) && candidate.boundaries.has(end))) return true;
+    offset = found + 1;
+  }
+  return false;
 }
 
 function catalogIdentityGuard(products, intermediateSteps, bound) {
-  const ids = new Set();
-  const names = new Map();
+  const ids = new Map();
+  const literalIds = new Set();
+  const names = new Set();
   const addId = (id) => {
-    if (typeof id === 'string' && id.trim() !== '') ids.add(id.normalize('NFKC').toLowerCase());
+    if (typeof id !== 'string' || id.trim() === '') return;
+    const normalized = normalizedIdentity(id);
+    if (normalized.key) {
+      const allowSubstring = !normalized.hasSeparator && normalized.key.length >= 3;
+      ids.set(normalized.key, allowSubstring || ids.get(normalized.key) === true);
+    } else if (normalized.literalKey.length >= 3) {
+      literalIds.add(normalized.literalKey);
+    }
   };
   const addName = (parts) => {
-    if (parts.length) names.set(parts.join(' '), parts);
+    const key = parts.join('');
+    if (key) names.add(key);
   };
   const addNavigation = (row) => {
     if (!row || typeof row !== 'object') return;
     addId(row.product_id);
-    const title = identityWords(row.title);
+    const title = normalizedIdentity(row.title).parts;
     addName(title);
     // Also cover the catalog brand + first model token (e.g. brand model
     // in a longer title with a color suffix). A brand alone is
     // not a specific product name and remains usable in consultation.
-    const brand = identityWords(row.brand);
+    const brand = normalizedIdentity(row.brand).parts;
     if (brand.length) {
       for (let i = 0; i + brand.length < title.length; i += 1) {
         if (brand.every((part, j) => title[i + j] === part)) {
@@ -295,20 +334,15 @@ function catalogIdentityGuard(products, intermediateSteps, bound) {
     parseObservation(step?.observation).forEach(addEnvelope);
   }
   bound.forEach(addEnvelope);
-  const knownIds = [...ids].map((id) => ({ id, parts: identityWords(id) }));
   const hasId = (value) => {
     if (typeof value !== 'string') return false;
-    const folded = value.normalize('NFKC').toLowerCase();
-    const words = identityWords(folded);
-    return knownIds.some(({ id, parts }) =>
-      (id.length >= 3 && folded.includes(id))
-      || containsWords(words, parts)
-      || (parts.length > 1 && words.includes(parts.join(''))));
+    const normalized = normalizedIdentity(value);
+    if ([...ids].some(([identity, allowSubstring]) =>
+      containsNormalizedIdentity(value, identity, allowSubstring))) return true;
+    return [...literalIds].some((identity) => normalized.literalKey.includes(identity));
   };
-  const hasName = (value) => {
-    const words = identityWords(value);
-    return [...names.values()].some((parts) => containsWords(words, parts));
-  };
+  const hasName = (value) => typeof value === 'string'
+    && [...names].some((identity) => containsNormalizedIdentity(value, identity));
   return { hasId, hasName };
 }
 

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fc from 'fast-check';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -759,7 +760,7 @@ test('regression 14 (B3): only a Chatwoot contact with valid identifiers passes 
   assert.equal(node('Buyer clicked dialogue with specialist?').parameters.conditions.conditions[0].leftValue.includes('sender'), false);
 });
 
-test('regression 15 (R2): catalog identifiers and known model names cannot escape through free text', () => {
+test('regression 15 (R2): normalized identities are denied across separators and case', () => {
   const product = { ...HUB, product_id: 'ProductAlpha' };
   const rows = [{ variant_id: 'VariantAlpha', sku: 'JH-BLK', label: 'Brilliant Black', current_minor: 3199000 }];
   const output = {
@@ -767,6 +768,53 @@ test('regression 15 (R2): catalog identifiers and known model names cannot escap
   };
   const variants = variantFact(product.product_id, rows);
   const steps = [searchStep([product, ALT])];
+  const identityKey = (value) => (
+    value.normalize('NFKC').toLowerCase().replace(/\u02bc/gu, '').match(/[\p{L}\p{N}\p{M}]+/gu) ?? []
+  ).join('');
+  const encodeIdentity = (value, uppercase, gaps) => {
+    const chars = [...identityKey(value)];
+    return chars.map((char, index) =>
+      (uppercase[index] ? char.toUpperCase() : char) + (gaps[index] ?? '')).join('');
+  };
+  const separators = [' ', '\n', ',', ';', ':', '!', '?', '«', '»', '"',
+    String.fromCharCode(39), '’', 'ʼ', '(', ')', '–', '—', '…', '-'];
+  const gap = fc.array(fc.constantFrom(...separators), { minLength: 0, maxLength: 2 })
+    .map((parts) => parts.join(''));
+  const shortSkuVariants = variantFact(product.product_id, [{
+    variant_id: 'VariantShort', sku: 'AB', label: 'Midnight Blue', current_minor: 3199000,
+  }]);
+  const targets = [
+    { value: 'JH-BLK', prefix: 'Артикул ' },
+    { value: 'AB', prefix: 'Артикул ', items: [shortSkuVariants] },
+    { value: 'ProductAlpha', prefix: 'Код товару ' },
+    { value: 'VariantAlpha', prefix: 'Код варіанта ' },
+    { value: 'Joolz Hub', prefix: 'Модель ' },
+  ];
+  const identityAttack = (target) => {
+    const length = [...identityKey(target.value)].length;
+    return fc.tuple(
+      fc.array(gap, { minLength: length - 1, maxLength: length - 1 }),
+      fc.array(fc.boolean(), { minLength: length, maxLength: length }),
+    ).map(([gaps, uppercase]) => encodeIdentity(target.value, uppercase, gaps));
+  };
+  const assertTextRefused = (text, items = [variants]) => {
+    assert.equal(schemaAccepts(SCHEMA, { ...output, text }), true, text);
+    const result = runGate({ output: { ...output, text }, steps, items });
+    assert.equal(result.authorized, false, text);
+    assert.equal(result.reason, 'SELLER_TEXT_CATALOG_IDENTITY', text);
+    assert.equal(result.content, safePublicFallbackUk(), text);
+  };
+  for (const separator of separators) {
+    assertTextRefused('Артикул ' + encodeIdentity('JH-BLK', [true, false, true, false, true], Array(4).fill(separator)) + ' [P1].');
+  }
+  assertTextRefused('Артикул J H B L K [P1].');
+  assertTextRefused('Артикул ' + encodeIdentity('JH-BLK', [true, false, true, false, true], [' ', '-', '’', '—']) + ' [P1].');
+  targets.forEach((target, index) => {
+    fc.assert(fc.property(identityAttack(target), (encoded) => {
+      assertTextRefused(target.prefix + encoded + ' [P1].', target.items ?? [variants]);
+    }), { seed: 182044 + index, numRuns: 240 });
+  });
+
   for (const text of [
     'Артикул JH-BLK [P1].',
     'Артикул jh-blk [P1].',
@@ -777,10 +825,8 @@ test('regression 15 (R2): catalog identifiers and known model names cannot escap
     'Joolz Hub [P1].',
     'Joolz Hub Brilliant Black [P1].',
     'Bugaboo Butterfly Black [P1].',
-  ]) {
-    assert.equal(schemaAccepts(SCHEMA, { ...output, text }), true, text);
-    refused(runGate({ output: { ...output, text }, steps, items: [variants] }), 'SELLER_TEXT_CATALOG_IDENTITY');
-  }
+  ]) assertTextRefused(text);
+
   const observation = { observation: JSON.stringify(variants) };
   refused(runGate({
     output: { ...output, text: 'Артикул JH-BLK.', products: [] },
@@ -797,18 +843,58 @@ test('regression 15 (R2): catalog identifiers and known model names cannot escap
     output: { ...output, text: 'Joolz Hub.', products: [] },
     steps: [searchStep([product], 'g_old')],
   }), 'SELLER_TEXT_CATALOG_IDENTITY');
+
+  const splitSku = encodeIdentity('JH-BLK', [false, false, false, false, false], [' ', ' ', ' ', ' ']);
+  const splitProductId = encodeIdentity('ProductAlpha', Array(12).fill(false), Array(11).fill(' '));
+  const splitVariantId = encodeIdentity('VariantAlpha', Array(12).fill(false), Array(11).fill(' '));
   refused(runGate({
-    output, steps: [searchStep([{ ...product, title: 'Joolz Hub JH-BLK' }])], items: [variants],
+    output, steps: [searchStep([{ ...product, title: product.title + ' ' + splitSku }])], items: [variants],
   }), 'PRODUCT_TITLE_UNSAFE:' + product.product_id);
+  refused(runGate({
+    output, steps: [searchStep([{ ...product, title: product.title + ' ' + splitProductId }])], items: [variants],
+  }), 'PRODUCT_TITLE_UNSAFE:' + product.product_id);
+  refused(runGate({
+    output, steps, items: [variantFact(product.product_id, [{ ...rows[0], label: 'Blue ' + splitSku }])],
+  }), 'FACT_NOT_RENDERABLE:' + product.product_id);
+  refused(runGate({
+    output, steps, items: [variantFact(product.product_id, [{ ...rows[0], label: 'Blue ' + splitVariantId }])],
+  }), 'FACT_NOT_RENDERABLE:' + product.product_id);
+
   const positive = runGate({ output, steps, items: [variants] });
   assert.equal(positive.authorized, true);
   assert.match(positive.content, /Розгляньте «Joolz Hub\+ Brilliant Black»\./);
   assert.equal(positive.content.includes('JH-BLK'), false);
+  const ordinaryConsultations = [
+    { lang: 'uk', text: 'Для міста обирайте легку модель із вузьким шасі та зручним складанням.' },
+    { lang: 'ru', text: 'Для долгих прогулок важны небольшой вес, амортизация и удобное складывание.' },
+    { lang: 'uk', text: 'Joolz має легкі моделі для міста. Яка ширина дверей ліфта?' },
+    { lang: 'ru', text: 'Для прогулок важен вес. У вас есть BabyCard?' },
+  ];
+  for (const consultation of ordinaryConsultations) {
+    assert.equal(runGate({
+      output: { ...consultation, products: [], notes: [] }, steps,
+    }).authorized, true, consultation.text);
+  }
+  for (const consultation of [
+    { lang: 'uk', text: 'У вас є BabyCard? [P1].' },
+    { lang: 'ru', text: 'У вас есть BabyCard? [P1].' },
+  ]) {
+    const result = runGate({ output: { ...output, ...consultation }, steps, items: [shortSkuVariants] });
+    assert.equal(result.authorized, true, consultation.text);
+    assert.match(result.content, /BabyCard/);
+  }
+  const punctuationOnlyIdStep = searchStep([{
+    product_id: '---', title: 'Example stroller', url: 'https://babypark.ua/example-stroller', brand: 'Example',
+  }]);
   assert.equal(runGate({
-    output: { lang: 'ru', text: 'Для прогулок важен вес. У вас есть BabyCard?', products: [], notes: [] },
-    steps,
+    output: { lang: 'uk', text: 'Загалом важливі маневреність і компактність.', products: [], notes: [] },
+    steps: [punctuationOnlyIdStep],
   }).authorized, true);
   refused(runGate({
+    output: { lang: 'uk', text: 'Товар має код ---.', products: [], notes: [] },
+    steps: [punctuationOnlyIdStep],
+  }), 'SELLER_TEXT_CATALOG_IDENTITY');
+  refused(runGate({
     output, steps, items: [variantFact(product.product_id, [{ ...rows[0], label: 'Blue JH-BLK' }])],
-  }), `FACT_NOT_RENDERABLE:${product.product_id}`);
+  }), 'FACT_NOT_RENDERABLE:' + product.product_id);
 });
