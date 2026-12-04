@@ -9,6 +9,10 @@ const CLAIM_OPERATION = Object.freeze({
   variants: 'getVariantPriceListFact',
 });
 const MAX_CLAIMS = 4;
+const FACT_CONTRACT = Object.freeze({
+  getProductPriceFact: 'bp.catalog.product-price-fact/1',
+  getVariantPriceListFact: 'bp.catalog.variant-price-list-fact/1',
+});
 
 export function catalogLayersReady(catalog) {
   const layerNames = ['taxonomy', 'content', 'commercial', 'stock'];
@@ -54,15 +58,24 @@ export function catalogAgeReady(catalog, maxAgeMs, nowMs) {
   return null;
 }
 
+/** Catalog of a read-API `status` envelope; any other envelope type is not a status snapshot. */
+export function statusCatalog(body) {
+  if (!body || typeof body !== 'object' || body.ok !== true || body.operation !== 'status') return null;
+  const catalog = body.catalog;
+  if (!catalog || typeof catalog !== 'object' || Array.isArray(catalog)) return null;
+  if (typeof catalog.generation_id !== 'string' || catalog.generation_id === '') return null;
+  return catalog;
+}
+
 export function admissionDecision(body, maxAgeMs, nowMs) {
-  const catalog = body?.ok === true ? body.catalog : null;
-  if (!catalog || typeof catalog.generation_id !== 'string' || catalog.generation_id === '') return 'NO';
+  const catalog = statusCatalog(body);
+  if (!catalog) return 'NO';
   if (catalogAgeReady(catalog, maxAgeMs, nowMs)) return 'NO';
   return 'YES';
 }
 
 export function admissionExpression() {
-  const source = [catalogLayersReady, commercialLayerAnswerable, catalogAgeReady, admissionDecision]
+  const source = [catalogLayersReady, commercialLayerAnswerable, catalogAgeReady, statusCatalog, admissionDecision]
     .map((fn) => fn.toString())
     .join('\n');
   return `={{ (() => {\n${source}\nreturn admissionDecision($json, $json.catalogMaxAgeMs, Date.now());\n})() }}`;
@@ -254,7 +267,7 @@ function sellerOutputShape(output) {
   if (!new RegExp(SELLER_TEXT_PATTERN).test(text)) return { reason: 'SELLER_TEXT_FORM' };
   const products = output.products;
   if (!Array.isArray(products) || products.length > 2) return { reason: 'SELLER_PRODUCTS_INVALID' };
-  const notes = output.notes === undefined ? [] : output.notes;
+  const notes = output.notes;
   if (!Array.isArray(notes) || new Set(notes).size !== notes.length) return { reason: 'SELLER_NOTES_INVALID' };
   if (notes.some((id) => !Object.hasOwn(SELLER_NOTE_PHRASES, id))) return { reason: 'SELLER_NOTE_UNKNOWN' };
   const slots = new Set();
@@ -295,19 +308,102 @@ function refuse(mode, reason) {
 }
 
 function requireCatalog(body, maxAgeMs, nowMs, missingReason, layerReason) {
-  const catalog = body?.ok === true ? body.catalog : null;
-  if (!catalog || typeof catalog.generation_id !== 'string' || catalog.generation_id === '') {
-    return { reason: missingReason };
-  }
+  const catalog = statusCatalog(body);
+  if (!catalog) return { reason: missingReason };
   const age = catalogAgeReady(catalog, maxAgeMs, nowMs);
   if (age === 'LAYERS_NOT_READY') return { reason: layerReason };
   if (age) return { reason: age };
   return { catalog };
 }
 
+const positiveMinor = (value) => Number.isSafeInteger(value) && value > 0;
+const countOf = (value) => Number.isSafeInteger(value) && value >= 0;
+
+function distinctIds(values) {
+  return Array.isArray(values)
+    && values.every((id) => typeof id === 'string' && id !== '')
+    && new Set(values).size === values.length;
+}
+
+/**
+ * Slice B1 result of one fact operation as projected by the read API (docs/CATALOG_FACTUAL_CONTRACTS.md).
+ * Only a complete FACT result of the requested operation is usable; UNANSWERABLE and NOT_FOUND never are.
+ * @returns {string|null} reason when the data must not be used
+ */
+export function factContractViolation(operation, data, productId) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return 'FACT_CONTRACT_INVALID';
+  if (data.contract !== FACT_CONTRACT[operation] || data.product_id !== productId) return 'FACT_CONTRACT_INVALID';
+  if (!Array.isArray(data.relevant_layers) || data.relevant_layers.length !== 1 || data.relevant_layers[0] !== 'commercial') {
+    return 'FACT_CONTRACT_INVALID';
+  }
+  if (data.status !== 'FACT') return 'FACT_NOT_CONFIRMED';
+  if (operation === 'getProductPriceFact') {
+    if (data.reason === 'PRODUCT_NOT_IN_STOCK') {
+      return data.in_stock_variant_count === 0 && data.currency === null
+        && data.min_current_minor === null && data.max_current_minor === null ? null : 'FACT_CONTRACT_INVALID';
+    }
+    if (data.reason !== 'PRODUCT_PRICE_SINGLE' && data.reason !== 'PRODUCT_PRICE_RANGE') return 'FACT_CONTRACT_INVALID';
+    const count = data.in_stock_variant_count;
+    const min = data.min_current_minor;
+    const max = data.max_current_minor;
+    if (data.currency !== 'UAH' || !countOf(count) || count < 1 || data.priced_variant_count !== count) return 'FACT_CONTRACT_INVALID';
+    if (!distinctIds(data.cohort_variant_ids) || data.cohort_variant_ids.length !== count) return 'FACT_CONTRACT_INVALID';
+    if (!positiveMinor(min) || !positiveMinor(max)) return 'FACT_CONTRACT_INVALID';
+    if (data.reason === 'PRODUCT_PRICE_SINGLE' ? min !== max : min >= max) return 'FACT_CONTRACT_INVALID';
+    return null;
+  }
+  if (operation === 'getVariantPriceListFact') {
+    const rows = data.variants;
+    if (!Array.isArray(rows)) return 'FACT_CONTRACT_INVALID';
+    if (data.reason === 'PRODUCT_NOT_IN_STOCK') {
+      return rows.length === 0 && data.total_variant_count === 0 && data.displayable_label_count === 0
+        && data.label_complete === true && data.currency === null ? null : 'FACT_CONTRACT_INVALID';
+    }
+    if (data.reason !== 'VARIANT_PRICE_LIST' || data.currency !== 'UAH') return 'FACT_CONTRACT_INVALID';
+    if (rows.length < 1 || data.total_variant_count !== rows.length) return 'FACT_CONTRACT_INVALID';
+    if (!rows.every((row) => row && typeof row === 'object' && positiveMinor(row.current_minor)
+      && (row.label === null || typeof row.label === 'string'))) return 'FACT_CONTRACT_INVALID';
+    if (!distinctIds(rows.map((row) => row.variant_id))) return 'FACT_CONTRACT_INVALID';
+    for (let i = 1; i < rows.length; i += 1) {
+      const a = rows[i - 1];
+      const b = rows[i];
+      if (a.current_minor > b.current_minor || (a.current_minor === b.current_minor && a.variant_id.localeCompare(b.variant_id) >= 0)) {
+        return 'FACT_CONTRACT_INVALID';
+      }
+    }
+    const displayable = rows.filter((row) => row.label !== null).length;
+    if (data.displayable_label_count !== displayable || data.label_complete !== (displayable === rows.length)) {
+      return 'FACT_CONTRACT_INVALID';
+    }
+    return null;
+  }
+  return 'FACT_CONTRACT_INVALID';
+}
+
+/** Price summary and variant price list of one product must describe the same IN_STOCK cohort. */
+export function priceVariantsAgree(price, variants) {
+  const priceOut = price.reason === 'PRODUCT_NOT_IN_STOCK';
+  const variantsOut = variants.reason === 'PRODUCT_NOT_IN_STOCK';
+  if (priceOut || variantsOut) return priceOut && variantsOut;
+  const minors = variants.variants.map((row) => row.current_minor);
+  const ids = variants.variants.map((row) => row.variant_id).sort();
+  const cohort = [...price.cohort_variant_ids].sort();
+  return price.currency === variants.currency
+    && price.in_stock_variant_count === variants.total_variant_count
+    && price.min_current_minor === Math.min(...minors)
+    && price.max_current_minor === Math.max(...minors)
+    && cohort.length === ids.length
+    && cohort.every((id, index) => id === ids[index]);
+}
+
 function bindClaims(claims, factResponses, sendGeneration) {
   if (!Array.isArray(claims)) return { reason: 'STRUCTURED_CLAIMS_REQUIRED' };
   if (claims.length > MAX_CLAIMS) return { reason: 'TOO_MANY_CLAIMS' };
+  if (!Array.isArray(factResponses)) return { reason: 'FACT_RESPONSES_REQUIRED' };
+  for (const body of factResponses) {
+    if (!body || typeof body !== 'object' || Array.isArray(body) || body.ok !== true) return { reason: 'FACT_RESPONSE_ERROR' };
+    if (!Object.hasOwn(FACT_CONTRACT, body.operation)) return { reason: 'FACT_RESPONSE_OPERATION_INVALID' };
+  }
   const seen = new Set();
   const used = new Set();
   const bound = [];
@@ -332,6 +428,8 @@ function bindClaims(claims, factResponses, sendGeneration) {
     if (matches.length !== 1) return { reason: `CLAIM_NOT_REVERIFIED:${productId}` };
     const body = factResponses[matches[0]];
     if (body.catalog?.generation_id !== sendGeneration) return { reason: `FACT_GENERATION_MISMATCH:${productId}` };
+    const violation = factContractViolation(operation, body.data, productId);
+    if (violation) return { reason: `${violation}:${productId}` };
     used.add(matches[0]);
     bound.push(body);
   }
@@ -399,8 +497,7 @@ export function composeSellerMessage(input) {
   if (admission.catalog.generation_id !== generation) {
     return refuse(mode, 'GENERATION_CHANGED_DURING_TURN');
   }
-  const responses = Array.isArray(factResponses) ? factResponses : [];
-  const binding = bindClaims(sellerClaims(output), responses, generation);
+  const binding = bindClaims(sellerClaims(output), factResponses, generation);
   if (binding.reason) return refuse(mode, binding.reason);
 
   const lang = shape.lang;
@@ -417,7 +514,7 @@ export function composeSellerMessage(input) {
       .map((body) => [body.operation, body.data]));
     const price = envelopes[CLAIM_OPERATION.price];
     const variants = envelopes[CLAIM_OPERATION.variants];
-    if (price && variants && (price.reason === 'PRODUCT_NOT_IN_STOCK') !== (variants.reason === 'PRODUCT_NOT_IN_STOCK')) {
+    if (price && variants && !priceVariantsAgree(price, variants)) {
       return refuse(mode, `FACT_ENVELOPES_DISAGREE:${productId}`);
     }
     const data = variants ?? price;

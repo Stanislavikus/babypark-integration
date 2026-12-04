@@ -25,9 +25,16 @@ Haiku 5.5, the V3.2 R2 prompt plus one format paragraph, Joolz `all/30`, the spe
 
 The n8n Code node has no `URL` global, so the product-URL check runs as a stricter canonical-form predicate. Following the GO, the functional set's turn 1 wording was corrected. The new set and fit digests are listed in `docs/AI_SELLER_PRE_CODE_AUTHORIZATION_RECORD_20261203.md`.
 
+Technical checks on `2ba29e1` passed on the rehearsal (1375/1375). HEAVY R1 by ChatGPT returned AMEND with three BLOCKER groups, fixed in one package:
+- **B1:** every fact response must be a complete B1 `FACT` of the requested operation, error items refuse, and price and variant list must agree.
+- **B2:** `notes` is mandatory, and snapshots must be `status` envelopes.
+- **B3:** only a Chatwoot contact passes the input filter.
+
+These are regressions 12–14 in the traceability record.
+
 When this campaign merges, it becomes true that the composer and the catalog read adapter are in the repository. They stay inactive.
 
-NEXT STEP: HEAVY R1 plus isolated R2 on the frozen manifest, with root `npm test` on Node 24.21.0 after a fresh `npm ci`. Merge, adapter install, n8n import, the §4.1 item 5 functional run on inbox 10, and activation each need their own owner permission. Production was not changed.
+NEXT STEP: on the new frozen manifest, root `npm test` on Node 24.21.0 after a fresh `npm ci`, the R1 counterexample replay, an exhaustive R1 on the new exact tree, then isolated R2. Merge, adapter install, n8n import, the §4.1 item 5 functional run on inbox 10, and activation each need their own owner permission. Production was not changed.
 
 ## 2026-12-03 — PR #182 re-pinned; §3 closure and composer go-ahead package (Draft, not merged)
 

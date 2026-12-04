@@ -53,7 +53,7 @@ test('FRESH without an owner age bound is not sendable', () => {
 });
 
 test('admission expression decision fails closed when the snapshot or the age is missing', () => {
-  const body = { ok: true, catalog: catalog(), catalogMaxAgeMs: BOUND };
+  const body = { ok: true, operation: 'status', catalog: catalog(), catalogMaxAgeMs: BOUND };
   assert.equal(admissionDecision(body, body.catalogMaxAgeMs, NOW), 'YES');
   assert.equal(admissionDecision(body, null, NOW), 'NO');
   assert.equal(admissionDecision({ ok: false }, BOUND, NOW), 'NO');
@@ -85,7 +85,7 @@ test('composeSellerMessage refuses a missing admission snapshot', () => {
     output: OUTPUT,
     intermediateSteps: [],
     admissionBody: null,
-    sendBody: { ok: true, catalog: catalog() },
+    sendBody: { ok: true, operation: 'status', catalog: catalog() },
     maxAgeMs: BOUND,
     nowMs: NOW,
     factResponses: [],
@@ -100,8 +100,8 @@ test('stale sealed_at fails even while every layer says FRESH', () => {
     mode: 'BOT_PUBLIC',
     output: OUTPUT,
     intermediateSteps: [],
-    admissionBody: { ok: true, catalog: catalog(48 * HOUR) },
-    sendBody: { ok: true, catalog: catalog(48 * HOUR) },
+    admissionBody: { ok: true, operation: 'status', catalog: catalog(48 * HOUR) },
+    sendBody: { ok: true, operation: 'status', catalog: catalog(48 * HOUR) },
     maxAgeMs: BOUND,
     nowMs: NOW,
     factResponses: [],
@@ -113,8 +113,8 @@ test('stale sealed_at fails even while every layer says FRESH', () => {
 test('unknown mode and malformed output never publish model text', () => {
   const base = {
     intermediateSteps: [],
-    admissionBody: { ok: true, catalog: catalog() },
-    sendBody: { ok: true, catalog: catalog() },
+    admissionBody: { ok: true, operation: 'status', catalog: catalog() },
+    sendBody: { ok: true, operation: 'status', catalog: catalog() },
     maxAgeMs: BOUND,
     nowMs: NOW,
     factResponses: [],

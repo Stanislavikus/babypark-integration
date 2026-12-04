@@ -5,8 +5,10 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import {
   CATALOG_MAX_AGE_MS,
+  CONTACT_SENDER_CHECK,
   FORMAT_PARAGRAPH,
   patchWorkflow,
+  withContactSender,
 } from '../../scripts/patch-ai-seller-send-gate-workflow.mjs';
 import {
   publicDisplayText as inlinedDisplayText,
@@ -109,15 +111,23 @@ function searchStep(rows, generation = GEN) {
   };
 }
 
-function priceFact(productId, min, max = min, generation = GEN) {
+const PRICE_CONTRACT = 'bp.catalog.product-price-fact/1';
+const VARIANT_CONTRACT = 'bp.catalog.variant-price-list-fact/1';
+
+function priceFact(productId, min, max = min, generation = GEN, cohort = min === max ? ['var_1'] : ['var_1', 'var_2']) {
   return {
     ok: true,
     operation: 'getProductPriceFact',
     catalog: catalog(HOUR, generation),
     data: {
+      contract: PRICE_CONTRACT,
+      product_id: productId,
+      relevant_layers: ['commercial'],
       status: 'FACT',
       reason: min === max ? 'PRODUCT_PRICE_SINGLE' : 'PRODUCT_PRICE_RANGE',
-      product_id: productId,
+      in_stock_variant_count: cohort.length,
+      priced_variant_count: cohort.length,
+      cohort_variant_ids: cohort,
       currency: 'UAH',
       min_current_minor: min,
       max_current_minor: max,
@@ -130,15 +140,30 @@ function notInStock(productId, operation = 'getProductPriceFact') {
     ok: true,
     operation,
     catalog: catalog(),
-    data: {
-      status: 'FACT',
-      reason: 'PRODUCT_NOT_IN_STOCK',
-      product_id: productId,
-      currency: null,
-      min_current_minor: null,
-      max_current_minor: null,
-      ...(operation === 'getVariantPriceListFact' ? { variants: [] } : {}),
-    },
+    data: operation === 'getVariantPriceListFact'
+      ? {
+        contract: VARIANT_CONTRACT,
+        product_id: productId,
+        relevant_layers: ['commercial'],
+        status: 'FACT',
+        reason: 'PRODUCT_NOT_IN_STOCK',
+        total_variant_count: 0,
+        displayable_label_count: 0,
+        label_complete: true,
+        currency: null,
+        variants: [],
+      }
+      : {
+        contract: PRICE_CONTRACT,
+        product_id: productId,
+        relevant_layers: ['commercial'],
+        status: 'FACT',
+        reason: 'PRODUCT_NOT_IN_STOCK',
+        in_stock_variant_count: 0,
+        currency: null,
+        min_current_minor: null,
+        max_current_minor: null,
+      },
   };
 }
 
@@ -147,7 +172,18 @@ function variantFact(productId, variants) {
     ok: true,
     operation: 'getVariantPriceListFact',
     catalog: catalog(),
-    data: { status: 'FACT', reason: 'VARIANT_PRICE_LIST', product_id: productId, currency: 'UAH', variants },
+    data: {
+      contract: VARIANT_CONTRACT,
+      product_id: productId,
+      relevant_layers: ['commercial'],
+      status: 'FACT',
+      reason: 'VARIANT_PRICE_LIST',
+      total_variant_count: variants.length,
+      displayable_label_count: variants.filter((row) => row?.label !== null).length,
+      label_complete: variants.every((row) => row?.label !== null),
+      currency: 'UAH',
+      variants,
+    },
   };
 }
 
@@ -160,7 +196,7 @@ function runGate({
   admission,
   send,
 }) {
-  const status = { ok: true, catalog: catalog() };
+  const status = { ok: true, operation: 'status', catalog: catalog() };
   const nodes = {
     'Catalog freshness age bound': { catalogMaxAgeMs: maxAgeMs },
     'Catalog status (freshness gate)': admission ?? status,
@@ -284,8 +320,8 @@ test('regression 1: example E (private note to the seller) renders exactly', () 
 test('regression 1: example D, every send-time refusal publishes the fallback and no fact', () => {
   const cases = [
     [{ maxAgeMs: null }, 'FRESHNESS_AGE_UNBOUND'],
-    [{ send: { ok: true, catalog: catalog(30 * HOUR) } }, 'FRESHNESS_AGE_EXCEEDED'],
-    [{ send: { ok: true, catalog: catalog(HOUR, 'g_other') } }, 'GENERATION_CHANGED_DURING_TURN'],
+    [{ send: { ok: true, operation: 'status', catalog: catalog(30 * HOUR) } }, 'FRESHNESS_AGE_EXCEEDED'],
+    [{ send: { ok: true, operation: 'status', catalog: catalog(HOUR, 'g_other') } }, 'GENERATION_CHANGED_DURING_TURN'],
     [{ items: [ITEMS_A[0]] }, `CLAIM_NOT_REVERIFIED:${ALT.product_id}`],
     [{ steps: [searchStep([HUB, { ...ALT, url: 'https://evil.example.org/a' }])] }, `PRODUCT_URL_UNSAFE:${ALT.product_id}`],
     [{ output: { ...OUTPUT_A, text: `${TEXT_A} Дивіться [P3].` } }, 'SELLER_TEXT_FORM'],
@@ -354,7 +390,7 @@ test('regression 5: send-time values, product binding, stock, admission, age, ge
   assert.equal(stock.content.includes('є в наявності, 31'), false);
   refused(runA({ admission: { ok: false } }), 'ADMISSION_SNAPSHOT_MISSING');
   refused(runA({ maxAgeMs: null }), 'FRESHNESS_AGE_UNBOUND');
-  refused(runA({ admission: { ok: true, catalog: catalog(27 * HOUR) } }), 'FRESHNESS_AGE_EXCEEDED');
+  refused(runA({ admission: { ok: true, operation: 'status', catalog: catalog(27 * HOUR) } }), 'FRESHNESS_AGE_EXCEEDED');
   refused(runA({ items: [priceFact(HUB.product_id, 3199000, 3199000, 'g_other'), ITEMS_A[1]] }), `FACT_GENERATION_MISMATCH:${HUB.product_id}`);
   refused(runA({ items: [...ITEMS_A, priceFact('prod_unclaimed', 100)] }), 'UNCLAIMED_FACT_RESPONSE');
   refused(runA({ output: 'Цей товар є в наявності.' }), 'SELLER_OUTPUT_REQUIRED');
@@ -530,7 +566,7 @@ test('regression 11: owner age bound 93 600 000 ms is shipped and enforced at th
     ['catalogMaxAgeSource', 'owner-approved-20261203'],
   ]);
   assert.equal(CATALOG_MAX_AGE_MS, 24 * HOUR + (13 * 60 + 52) * 1000 + (HOUR + (46 * 60 + 8) * 1000));
-  const at = (ageMs) => ({ ok: true, catalog: catalog(ageMs) });
+  const at = (ageMs) => ({ ok: true, operation: 'status', catalog: catalog(ageMs) });
   assert.equal(runA({ admission: at(CATALOG_MAX_AGE_MS), send: at(CATALOG_MAX_AGE_MS) }).authorized, true);
   refused(runA({ admission: at(CATALOG_MAX_AGE_MS + 1), send: at(CATALOG_MAX_AGE_MS + 1) }), 'FRESHNESS_AGE_EXCEEDED');
 
@@ -542,4 +578,155 @@ test('regression 11: owner age bound 93 600 000 ms is shipped and enforced at th
   assert.equal(admit(at(CATALOG_MAX_AGE_MS)), 'YES');
   assert.equal(admit(at(CATALOG_MAX_AGE_MS + 1)), 'NO');
   assert.equal(admit({ ok: false }), 'NO');
+});
+
+const ROWS = [
+  { variant_id: 'var_1', sku: 'JH-BLK', label: 'Brilliant Black', current_minor: 3199000 },
+  { variant_id: 'var_2', sku: 'JH-GRY', label: 'Stone Grey', current_minor: 3249000 },
+];
+
+function withData(envelope, patch) {
+  return { ...envelope, data: { ...envelope.data, ...patch } };
+}
+
+test('regression 12 (B1): every fact response must be a complete B1 FACT of the requested operation', () => {
+  const hubPrice = priceFact(HUB.product_id, 3199000);
+  const altPrice = priceFact(ALT.product_id, 1499000, 1549000);
+  const withHub = (envelope) => runA({ items: [envelope, altPrice] });
+
+  for (const item of [{ error: { message: 'timeout' } }, { ok: false, error: 'READ_API_UNAUTHORIZED' }, {}, null, 'text', []]) {
+    refused(runA({ items: [hubPrice, item] }), 'FACT_RESPONSE_ERROR');
+  }
+  refused(runA({ items: [hubPrice, altPrice, { ok: false, error: 'READ_API_UNAVAILABLE' }] }), 'FACT_RESPONSE_ERROR');
+  refused(withHub({ ...hubPrice, operation: 'searchProducts' }), 'FACT_RESPONSE_OPERATION_INVALID');
+  refused(withHub({ ...hubPrice, operation: 'status' }), 'FACT_RESPONSE_OPERATION_INVALID');
+
+  const hub = HUB.product_id;
+  refused(withHub(withData(hubPrice, { status: 'UNANSWERABLE', reason: 'PRICE_COHORT_INCOMPLETE' })), `FACT_NOT_CONFIRMED:${hub}`);
+  refused(withHub(withData(hubPrice, { status: 'NOT_FOUND', reason: 'PRODUCT_NOT_FOUND' })), `FACT_NOT_CONFIRMED:${hub}`);
+  for (const patch of [
+    { contract: VARIANT_CONTRACT },
+    { contract: undefined },
+    { relevant_layers: undefined },
+    { relevant_layers: ['commercial', 'stock'] },
+    { currency: 'USD' },
+    { reason: 'VARIANT_PRICE_LIST' },
+    { reason: 'PRODUCT_PRICE_RANGE' },
+    { max_current_minor: 3299000 },
+    { min_current_minor: 0, max_current_minor: 0 },
+    { priced_variant_count: 2 },
+    { in_stock_variant_count: 0 },
+    { cohort_variant_ids: ['var_1', 'var_2'] },
+    { cohort_variant_ids: undefined },
+    { in_stock_variant_count: 2, priced_variant_count: 2, cohort_variant_ids: ['var_1', 'var_1'] },
+  ]) refused(withHub(withData(hubPrice, patch)), `FACT_CONTRACT_INVALID:${hub}`);
+  refused(withHub(withData(priceFact(hub, 3199000, 3249000), { reason: 'PRODUCT_PRICE_SINGLE' })), `FACT_CONTRACT_INVALID:${hub}`);
+  refused(withHub(withData(notInStock(hub), { currency: 'UAH' })), `FACT_CONTRACT_INVALID:${hub}`);
+  refused(withHub(withData(notInStock(hub), { in_stock_variant_count: 1 })), `FACT_CONTRACT_INVALID:${hub}`);
+  refused(withHub({ ...hubPrice, data: { ...variantFact(hub, ROWS).data } }), `FACT_CONTRACT_INVALID:${hub}`);
+
+  const variantsOutput = { ...OUTPUT_A, products: [{ slot: 'P1', product_id: hub, facts: ['variants'] }, OUTPUT_A.products[1]] };
+  const withVariants = (envelope) => runGate({ output: variantsOutput, steps: [searchStep([HUB, ALT])], items: [envelope, altPrice] });
+  assert.equal(withVariants(variantFact(hub, ROWS)).authorized, true);
+  refused(withVariants(withData(variantFact(hub, ROWS), { status: 'UNANSWERABLE', reason: 'MIXED_CURRENCY' })), `FACT_NOT_CONFIRMED:${hub}`);
+  for (const patch of [
+    { contract: PRICE_CONTRACT },
+    { reason: 'PRODUCT_PRICE_SINGLE' },
+    { reason: 'VARIANT_LIST' },
+    { currency: null },
+    { total_variant_count: 3 },
+    { displayable_label_count: 1 },
+    { label_complete: false },
+    { variants: [ROWS[1], ROWS[0]] },
+    { variants: [ROWS[0], { ...ROWS[1], variant_id: 'var_1' }] },
+    { variants: [ROWS[0], { ...ROWS[1], current_minor: '3249000' }] },
+  ]) refused(withVariants(withData(variantFact(hub, ROWS), patch)), `FACT_CONTRACT_INVALID:${hub}`);
+  refused(withVariants(withData(notInStock(hub, 'getVariantPriceListFact'), { variants: [ROWS[0]] })), `FACT_CONTRACT_INVALID:${hub}`);
+  refused(withVariants(notInStock(hub)), `CLAIM_NOT_REVERIFIED:${hub}`);
+
+  const both = { ...OUTPUT_A, products: [{ slot: 'P1', product_id: hub, facts: ['price', 'variants'] }, OUTPUT_A.products[1]] };
+  const withBoth = (price, variants) => runGate({ output: both, steps: [searchStep([HUB, ALT])], items: [price, variants, altPrice] });
+  assert.equal(withBoth(priceFact(hub, 3199000, 3249000), variantFact(hub, ROWS)).authorized, true);
+  for (const price of [
+    priceFact(hub, 3199000, 3299000),
+    priceFact(hub, 3099000, 3249000),
+    priceFact(hub, 3199000, 3249000, GEN, ['var_1', 'var_9']),
+    priceFact(hub, 3199000, 3249000, GEN, ['var_1', 'var_2', 'var_3']),
+    notInStock(hub),
+  ]) refused(withBoth(price, variantFact(hub, ROWS)), `FACT_ENVELOPES_DISAGREE:${hub}`);
+  refused(withBoth(withData(priceFact(hub, 3199000, 3249000), { status: 'UNANSWERABLE', reason: 'PRICE_COHORT_INCOMPLETE' }), variantFact(hub, ROWS)), `FACT_NOT_CONFIRMED:${hub}`);
+  refused(withBoth(priceFact(hub, 3199000, 3249000), withData(variantFact(hub, ROWS), { status: 'UNANSWERABLE', reason: 'ZERO_PRICE_UNVERIFIED' })), `FACT_NOT_CONFIRMED:${hub}`);
+
+  const code = node(GATE).parameters.jsCode;
+  assert.equal(/\$input\.all\(\)[^;]*\.filter\(/.test(code), false);
+  assert.match(code, /sellerClaims\(agent\?\.output\)\.length > 0 \? \$input\.all\(\)\.map\(\(item\) => item\.json\) : \[\]/);
+  const noClaims = { lang: 'uk', text: 'Підкажіть, будь ласка, для якого віку дитини шукаєте коляску?', products: [], notes: [] };
+  assert.equal(runGate({ output: noClaims, items: [{ ok: true, operation: 'status', catalog: catalog() }] }).authorized, true);
+});
+
+test('regression 13 (B2): notes are mandatory and status envelopes must be read-API status', () => {
+  const { notes, ...withoutNotes } = OUTPUT_A;
+  assert.deepEqual(notes, ['SPECIALIST_CHARACTERISTICS']);
+  assert.equal(schemaAccepts(SCHEMA, withoutNotes), false);
+  assert.equal(schemaAccepts(SCHEMA, OUTPUT_A), true);
+  refused(runA({ output: withoutNotes }), 'SELLER_NOTES_INVALID');
+  refused(runA({ output: { ...OUTPUT_A, notes: null } }), 'SELLER_NOTES_INVALID');
+  refused(runA({ output: { ...OUTPUT_A, notes: 'SPECIALIST_SAFETY' } }), 'SELLER_NOTES_INVALID');
+  refused(runGate({ mode: 'AGENT_INTERNAL', output: { lang: 'uk', text: 'SKIP', products: [] } }), 'SELLER_NOTES_INVALID', 'AGENT_INTERNAL');
+
+  const status = { ok: true, operation: 'status', catalog: catalog() };
+  const searchEnvelope = JSON.parse(searchStep([HUB]).observation);
+  const wrong = [
+    { ok: true, catalog: catalog() },
+    { ...status, operation: 'getProductPriceFact' },
+    searchEnvelope,
+    priceFact(HUB.product_id, 3199000),
+    { ...status, ok: 'true' },
+    { ...status, catalog: [catalog()] },
+    { ...status, catalog: { ...catalog(), generation_id: 7 } },
+  ];
+  for (const body of wrong) {
+    refused(runA({ admission: body }), 'ADMISSION_SNAPSHOT_MISSING');
+    refused(runA({ send: body }), 'SEND_MISSING_GENERATION');
+  }
+  const expression = node('Catalog layers ready for admission?').parameters.conditions.conditions[0].leftValue;
+  const admit = (body) => vm.runInNewContext(expression.slice('={{ '.length, -' }}'.length), {
+    $json: { ...body, catalogMaxAgeMs: CATALOG_MAX_AGE_MS },
+    Date: { now: () => NOW, parse: Date.parse },
+  });
+  assert.equal(admit(status), 'YES');
+  for (const body of wrong) assert.equal(admit(body), 'NO');
+});
+
+test('regression 14 (B3): only a Chatwoot contact passes the visitor input filter', () => {
+  const visitor = node('Visitor incoming only?').parameters.conditions.conditions[0].leftValue;
+  assert.equal(visitor.includes(CONTACT_SENDER_CHECK), true);
+  const passes = (body) => vm.runInNewContext(visitor.slice('={{ '.length, -' }}'.length), { $json: { body } });
+  const contact = {
+    account: { id: 1 },
+    inbox: { id: 10 },
+    conversation: { id: 501 },
+    event: 'message_created',
+    message_type: 'incoming',
+    private: false,
+    content_type: 'text',
+    sender: { id: 77, type: 'contact' },
+    content: 'Шукаю коляску для міста',
+  };
+  assert.equal(passes(contact), 'YES');
+  for (const sender of [
+    { id: 77, type: 'user' },
+    { id: 77, type: 'agent_bot' },
+    { id: 77, type: 'Contact' },
+    { id: 77, type: '' },
+    { id: 77, type: null },
+    { id: 77 },
+    null,
+    undefined,
+  ]) assert.equal(passes({ ...contact, sender }), 'NO', JSON.stringify(sender));
+  assert.equal(passes({ ...contact, sender: { id: 0, type: 'contact' } }), 'NO');
+
+  assert.equal(withContactSender(visitor), visitor);
+  assert.throws(() => withContactSender("={{ $json.body?.event === 'message_created' ? 'YES' : 'NO' }}"), /sender id check/);
+  assert.equal(node('Buyer clicked dialogue with specialist?').parameters.conditions.conditions[0].leftValue.includes('sender'), false);
 });
