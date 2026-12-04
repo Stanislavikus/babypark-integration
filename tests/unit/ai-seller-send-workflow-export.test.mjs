@@ -776,10 +776,12 @@ test('regression 15 (R2): normalized identities are denied across separators and
     return chars.map((char, index) =>
       (uppercase[index] ? char.toUpperCase() : char) + (gaps[index] ?? '')).join('');
   };
-  const separators = [' ', '\n', ',', ';', ':', '!', '?', '«', '»', '"',
-    String.fromCharCode(39), '’', 'ʼ', '(', ')', '–', '—', '…', '-'];
-  const gap = fc.array(fc.constantFrom(...separators), { minLength: 0, maxLength: 2 })
-    .map((parts) => parts.join(''));
+  const separatorCharacters = [' ', '\n', ',', ';', ':', '!', '?', '«', '»', '"',
+    String.fromCharCode(39), '’', 'ʼ', '(', ')', '–', '—', '…', '-', '.'];
+  const gap = fc.array(fc.constantFrom(...separatorCharacters), { minLength: 0, maxLength: 2 })
+    .map((parts) => parts.join(''))
+    // The schema rejects a period immediately before a Latin or Cyrillic letter.
+    .filter((value) => !value.endsWith('.'));
   const shortSkuVariants = variantFact(product.product_id, [{
     variant_id: 'VariantShort', sku: 'AB', label: 'Midnight Blue', current_minor: 3199000,
   }]);
@@ -804,8 +806,11 @@ test('regression 15 (R2): normalized identities are denied across separators and
     assert.equal(result.reason, 'SELLER_TEXT_CATALOG_IDENTITY', text);
     assert.equal(result.content, safePublicFallbackUk(), text);
   };
-  for (const separator of separators) {
+  for (const separator of separatorCharacters.filter((value) => value !== '.')) {
     assertTextRefused('Артикул ' + encodeIdentity('JH-BLK', [true, false, true, false, true], Array(4).fill(separator)) + ' [P1].');
+  }
+  for (const dottedSeparator of ['. ', '.\n', '.,', '.-', '.’']) {
+    assertTextRefused('Артикул ' + encodeIdentity('JH-BLK', [true, false, true, false, true], Array(4).fill(dottedSeparator)) + ' [P1].');
   }
   assertTextRefused('Артикул J H B L K [P1].');
   assertTextRefused('Артикул ' + encodeIdentity('JH-BLK', [true, false, true, false, true], [' ', '-', '’', '—']) + ' [P1].');
