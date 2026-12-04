@@ -32,6 +32,8 @@ Technical checks on `2ba29e1` passed on the rehearsal (1375/1375). HEAVY R1 by C
 
 These are regressions 12–14 in the traceability record.
 
+Technical checks on `7dbe9d1` (v8) passed 1378/1378, but R2 found a model-text SKU/name escape. The bounded R2 correction adds the turn-local catalog identity check before substitution and on rendered title/label text (regression 15). It preserves the same workflow graph, model, prompt, parser, adapter, handoff and 26 h bound. Focused development checks and old R1 replay passed; final exact-tree checks/reviews remain pending. The functional acceptance under §4.1 item 5 and trusted ingress/source-boundary check remain required before activation.
+
 When this campaign merges, it becomes true that the composer and the catalog read adapter are in the repository. They stay inactive.
 
 NEXT STEP: on the new frozen manifest, root `npm test` on Node 24.21.0 after a fresh `npm ci`, the R1 counterexample replay, an exhaustive R1 on the new exact tree, then isolated R2. Merge, adapter install, n8n import, the §4.1 item 5 functional run on inbox 10, and activation each need their own owner permission. Production was not changed.

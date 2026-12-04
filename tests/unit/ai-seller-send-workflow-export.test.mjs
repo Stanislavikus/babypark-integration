@@ -758,3 +758,57 @@ test('regression 14 (B3): only a Chatwoot contact with valid identifiers passes 
   assert.equal(condition('Only original QA human mode may post private?').includes("json.mode === 'AGENT_INTERNAL') && $json.status === 'open' && $json.meta?.assignee_type === 'User'"), true);
   assert.equal(node('Buyer clicked dialogue with specialist?').parameters.conditions.conditions[0].leftValue.includes('sender'), false);
 });
+
+test('regression 15 (R2): catalog identifiers and known model names cannot escape through free text', () => {
+  const product = { ...HUB, product_id: 'ProductAlpha' };
+  const rows = [{ variant_id: 'VariantAlpha', sku: 'JH-BLK', label: 'Brilliant Black', current_minor: 3199000 }];
+  const output = {
+    lang: 'uk', text: 'Розгляньте [P1].', products: [{ slot: 'P1', product_id: product.product_id, facts: ['variants'] }], notes: [],
+  };
+  const variants = variantFact(product.product_id, rows);
+  const steps = [searchStep([product, ALT])];
+  for (const text of [
+    'Артикул JH-BLK [P1].',
+    'Артикул jh-blk [P1].',
+    'Артикул JH BLK [P1].',
+    'Артикул JHBLK [P1].',
+    'ProductAlpha [P1].',
+    'VariantAlpha [P1].',
+    'Joolz Hub [P1].',
+    'Joolz Hub Brilliant Black [P1].',
+    'Bugaboo Butterfly Black [P1].',
+  ]) {
+    assert.equal(schemaAccepts(SCHEMA, { ...output, text }), true, text);
+    refused(runGate({ output: { ...output, text }, steps, items: [variants] }), 'SELLER_TEXT_CATALOG_IDENTITY');
+  }
+  const observation = { observation: JSON.stringify(variants) };
+  refused(runGate({
+    output: { ...output, text: 'Артикул JH-BLK.', products: [] },
+    steps: [...steps, observation],
+  }), 'SELLER_TEXT_CATALOG_IDENTITY');
+  refused(runGate({
+    output: { ...output, text: 'VariantAlpha [P1].', products: [{ ...output.products[0], facts: ['price'] }] },
+    steps, items: [priceFact(product.product_id, 3199000, 3199000, GEN, ['VariantAlpha'])],
+  }), 'SELLER_TEXT_CATALOG_IDENTITY');
+  refused(runGate({
+    output: { ...output, text: 'Уточнити: артикул JH-BLK [P1].' }, steps, items: [variants], mode: 'AGENT_INTERNAL',
+  }), 'SELLER_TEXT_CATALOG_IDENTITY', 'AGENT_INTERNAL');
+  refused(runGate({
+    output: { ...output, text: 'Joolz Hub.', products: [] },
+    steps: [searchStep([product], 'g_old')],
+  }), 'SELLER_TEXT_CATALOG_IDENTITY');
+  refused(runGate({
+    output, steps: [searchStep([{ ...product, title: 'Joolz Hub JH-BLK' }])], items: [variants],
+  }), 'PRODUCT_TITLE_UNSAFE:' + product.product_id);
+  const positive = runGate({ output, steps, items: [variants] });
+  assert.equal(positive.authorized, true);
+  assert.match(positive.content, /Розгляньте «Joolz Hub\+ Brilliant Black»\./);
+  assert.equal(positive.content.includes('JH-BLK'), false);
+  assert.equal(runGate({
+    output: { lang: 'ru', text: 'Для прогулок важен вес. У вас есть BabyCard?', products: [], notes: [] },
+    steps,
+  }).authorized, true);
+  refused(runGate({
+    output, steps, items: [variantFact(product.product_id, [{ ...rows[0], label: 'Blue JH-BLK' }])],
+  }), `FACT_NOT_RENDERABLE:${product.product_id}`);
+});

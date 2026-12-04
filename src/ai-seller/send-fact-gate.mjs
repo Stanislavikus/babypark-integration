@@ -232,6 +232,86 @@ function parseObservation(observation) {
   return value && typeof value === 'object' ? [value] : [];
 }
 
+// These are equality/identity checks against this turn's catalog data, not a
+// semantic word blacklist. Unknown natural-language claims remain §4.1 item 5.
+function identityWords(value) {
+  return typeof value === 'string'
+    ? (value.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}\p{M}]+/gu) ?? [])
+    : [];
+}
+
+function containsWords(words, candidate) {
+  if (!candidate.length || candidate.length > words.length) return false;
+  return words.some((_, i) => i + candidate.length <= words.length
+    && candidate.every((part, j) => words[i + j] === part));
+}
+
+function catalogIdentityGuard(products, intermediateSteps, bound) {
+  const ids = new Set();
+  const names = new Map();
+  const addId = (id) => {
+    if (typeof id === 'string' && id.trim() !== '') ids.add(id.normalize('NFKC').toLowerCase());
+  };
+  const addName = (parts) => {
+    if (parts.length) names.set(parts.join(' '), parts);
+  };
+  const addNavigation = (row) => {
+    if (!row || typeof row !== 'object') return;
+    addId(row.product_id);
+    const title = identityWords(row.title);
+    addName(title);
+    // Also cover the catalog brand + first model token (e.g. brand model
+    // in a longer title with a color suffix). A brand alone is
+    // not a specific product name and remains usable in consultation.
+    const brand = identityWords(row.brand);
+    if (brand.length) {
+      for (let i = 0; i + brand.length < title.length; i += 1) {
+        if (brand.every((part, j) => title[i + j] === part)) {
+          addName(title.slice(i, i + brand.length + 1));
+        }
+      }
+    }
+  };
+  const addEnvelope = (body) => {
+    if (!body || body.ok !== true) return;
+    const data = body.data;
+    if (body.operation === 'searchProducts') {
+      if (Array.isArray(data?.results)) data.results.forEach(addNavigation);
+    } else if (Object.hasOwn(FACT_CONTRACT, body.operation)) {
+      addId(data?.product_id);
+      if (Array.isArray(data?.cohort_variant_ids)) data.cohort_variant_ids.forEach(addId);
+      if (Array.isArray(data?.variants)) {
+        for (const row of data.variants) {
+          addId(row?.variant_id);
+          addId(row?.sku);
+        }
+      }
+    }
+  };
+  products.forEach((product) => addId(product.product_id));
+  // Include all catalog results the model saw, even unselected products and
+  // earlier-generation observations. These are deny-only inputs, not authority.
+  for (const step of Array.isArray(intermediateSteps) ? intermediateSteps : []) {
+    parseObservation(step?.observation).forEach(addEnvelope);
+  }
+  bound.forEach(addEnvelope);
+  const knownIds = [...ids].map((id) => ({ id, parts: identityWords(id) }));
+  const hasId = (value) => {
+    if (typeof value !== 'string') return false;
+    const folded = value.normalize('NFKC').toLowerCase();
+    const words = identityWords(folded);
+    return knownIds.some(({ id, parts }) =>
+      (id.length >= 3 && folded.includes(id))
+      || containsWords(words, parts)
+      || (parts.length > 1 && words.includes(parts.join(''))));
+  };
+  const hasName = (value) => {
+    const words = identityWords(value);
+    return [...names.values()].some((parts) => containsWords(words, parts));
+  };
+  return { hasId, hasName };
+}
+
 /** Title and URL of one product from the agent's searchProducts envelopes of the send generation. */
 function catalogNavigation(productId, intermediateSteps, sendGeneration) {
   const found = [];
@@ -500,6 +580,13 @@ export function composeSellerMessage(input) {
   const binding = bindClaims(sellerClaims(output), factResponses, generation);
   if (binding.reason) return refuse(mode, binding.reason);
 
+  const identity = catalogIdentityGuard(shape.products, intermediateSteps, binding.bound);
+  // Markers are structural, so never compare their characters as free text.
+  const prose = shape.text.replace(/\[P[12]\]/g, ' ');
+  if (identity.hasId(prose) || identity.hasName(prose)) {
+    return refuse(mode, 'SELLER_TEXT_CATALOG_IDENTITY');
+  }
+
   const lang = shape.lang;
   const titles = {};
   const cards = [];
@@ -508,6 +595,7 @@ export function composeSellerMessage(input) {
     const productId = product.product_id;
     const navigation = catalogNavigation(productId, intermediateSteps, generation);
     if (navigation.reason) return refuse(mode, navigation.reason);
+    if (identity.hasId(navigation.title)) return refuse(mode, 'PRODUCT_TITLE_UNSAFE:' + productId);
     titles[product.slot] = navigation.title;
     const envelopes = Object.fromEntries(binding.bound
       .filter((body) => body.data?.product_id === productId)
@@ -520,6 +608,9 @@ export function composeSellerMessage(input) {
     const data = variants ?? price;
     let card = `«${navigation.title}»`;
     if (data) {
+      if (data.reason === 'VARIANT_PRICE_LIST' && data.variants.some((row) => identity.hasId(row.label))) {
+        return refuse(mode, 'FACT_NOT_RENDERABLE:' + productId);
+      }
       card = catalogProductCard(navigation.title, data, lang, productId);
       if (card === null) return refuse(mode, `FACT_NOT_RENDERABLE:${productId}`);
       facts.push({ product_id: productId, reason: data.reason });
