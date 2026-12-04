@@ -9,9 +9,11 @@ namespace BabyPark\PersonalOffers\Core\DrupalParity;
  */
 final class LegacyAutoCategoryPolicy
 {
-    /** @var array<int, list<int>> */
-    private const PARENT_TIDS = [
-        101 => [100],
+    /** @var list<array{tid: int, parents: list<int>}> */
+    private const DEFAULT_ORACLE_TAXONOMY = [
+        ['tid' => 100, 'parents' => []],
+        ['tid' => 101, 'parents' => [100]],
+        ['tid' => 200, 'parents' => []],
     ];
 
     /**
@@ -30,6 +32,7 @@ final class LegacyAutoCategoryPolicy
         $productNid = (int) ($inputs['product_nid'] ?? 0);
         /** @var list<int> $categoryTids */
         $categoryTids = array_map('intval', $inputs['category_tids'] ?? []);
+        $taxonomy = $this->buildTaxonomy($inputs);
 
         $deniedSkus = LegacyRules::normalizeDeniedSkus($rules['denied_skus'] ?? []);
         if (in_array($skuNorm, $deniedSkus, true)) {
@@ -48,7 +51,7 @@ final class LegacyAutoCategoryPolicy
 
         $deniedTids = array_map('intval', $rules['denied_tids'] ?? []);
         foreach ($categoryTids as $tid) {
-            if ($this->tidBlockedByDeniedList($tid, $deniedTids)) {
+            if ($this->tidBlockedByDeniedList($tid, $deniedTids, $taxonomy)) {
                 return $this->deny('category_denied', true);
             }
         }
@@ -58,49 +61,116 @@ final class LegacyAutoCategoryPolicy
         $skuCaps = $this->intSkuCapsMap($rules['sku_caps'] ?? []);
         $maxPercentDefault = (int) ($rules['max_percent'] ?? 0);
 
-        $matchedTids = [];
-        $strictestCap = null;
+        /** @var list<array{percent: int, matched_tid: ?int}> $limits */
+        $limits = [];
+        foreach ($categoryTids as $productTid) {
+            $closest = $this->closestCategoryCap($productTid, $categoryCaps, $taxonomy);
+            if ($closest !== null) {
+                $limits[] = $closest;
+            }
+        }
+        if (isset($skuCaps[$skuNorm])) {
+            $limits[] = ['percent' => $skuCaps[$skuNorm], 'matched_tid' => null];
+        }
+
+        if ($limits !== []) {
+            $cap = min(array_map(static fn (array $row): int => $row['percent'], $limits));
+            $matchedTids = [];
+            foreach ($limits as $row) {
+                if ($row['matched_tid'] !== null) {
+                    $matchedTids[] = $row['matched_tid'];
+                }
+            }
+
+            return $this->allow($cap, array_values(array_unique($matchedTids)));
+        }
 
         if ($categoryTids !== []) {
             foreach ($categoryTids as $productTid) {
-                foreach ($categoryCaps as $capTid => $capPercent) {
-                    if ($this->tidIsSelfOrDescendantOf($productTid, (int) $capTid)) {
-                        $matchedTids[] = (int) $capTid;
-                        $strictestCap = $strictestCap === null
-                            ? (int) $capPercent
-                            : min($strictestCap, (int) $capPercent);
-                    }
+                if ($this->tidAllowedByList($productTid, $allowedTids, $taxonomy)) {
+                    return $this->allow($this->withSkuCap($maxPercentDefault, $skuCaps, $skuNorm), []);
                 }
             }
-            $matchedTids = array_values(array_unique($matchedTids));
 
-            if ($strictestCap === null) {
-                foreach ($categoryTids as $productTid) {
-                    if ($this->tidAllowedByList($productTid, $allowedTids)) {
-                        return $this->allow($maxPercentDefault, []);
-                    }
-                }
-
-                if (($skuPolicy[$skuNorm] ?? null) === 'allow' || ($productPolicy[$productNid] ?? null) === 'allow') {
-                    return $this->allow($maxPercentDefault, []);
-                }
-
-                return $this->deny('category_not_allowed', false);
+            if (($skuPolicy[$skuNorm] ?? null) === 'allow' || ($productPolicy[$productNid] ?? null) === 'allow') {
+                return $this->allow($this->withSkuCap($maxPercentDefault, $skuCaps, $skuNorm), []);
             }
 
-            $cap = $strictestCap;
-            if (isset($skuCaps[$skuNorm])) {
-                $cap = min($cap, (int) $skuCaps[$skuNorm]);
-            }
-
-            return $this->allow($cap, $matchedTids);
+            return $this->deny('category_not_allowed', false);
         }
 
         if (($skuPolicy[$skuNorm] ?? null) === 'allow' || ($productPolicy[$productNid] ?? null) === 'allow') {
-            return $this->allow($maxPercentDefault, []);
+            return $this->allow($this->withSkuCap($maxPercentDefault, $skuCaps, $skuNorm), []);
         }
 
         return $this->deny('category_not_allowed', false);
+    }
+
+    /**
+     * @param array<string, mixed> $inputs
+     */
+    private function buildTaxonomy(array $inputs): SyntheticTaxonomy
+    {
+        /** @var list<array<string, mixed>> $incoming */
+        $incoming = is_array($inputs['synthetic_taxonomy'] ?? null)
+            ? $inputs['synthetic_taxonomy']
+            : [];
+
+        /** @var array<int, array{tid: int, parents: list<int>}> $merged */
+        $merged = [];
+        foreach (self::DEFAULT_ORACLE_TAXONOMY as $term) {
+            $merged[$term['tid']] = $term;
+        }
+        foreach ($incoming as $term) {
+            if (!is_array($term)) {
+                continue;
+            }
+            $tid = (int) ($term['tid'] ?? 0);
+            if ($tid <= 0) {
+                continue;
+            }
+            $merged[$tid] = [
+                'tid' => $tid,
+                'parents' => array_map('intval', $term['parents'] ?? []),
+            ];
+        }
+
+        return new SyntheticTaxonomy(array_values($merged));
+    }
+
+    /**
+     * @param array<int, int> $categoryCaps
+     * @return ?array{percent: int, matched_tid: int}
+     */
+    private function closestCategoryCap(int $tid, array $categoryCaps, SyntheticTaxonomy $taxonomy): ?array
+    {
+        $chain = $taxonomy->chainIncludingSelf($tid);
+        if ($chain === []) {
+            $chain = [$tid];
+        }
+
+        foreach ($chain as $chainTid) {
+            if (isset($categoryCaps[$chainTid])) {
+                return [
+                    'percent' => $categoryCaps[$chainTid],
+                    'matched_tid' => $chainTid,
+                ];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param array<string, int> $skuCaps
+     */
+    private function withSkuCap(int $basePercent, array $skuCaps, string $skuNorm): int
+    {
+        if (!isset($skuCaps[$skuNorm])) {
+            return $basePercent;
+        }
+
+        return min($basePercent, $skuCaps[$skuNorm]);
     }
 
     /**
@@ -133,10 +203,14 @@ final class LegacyAutoCategoryPolicy
     }
 
     /** @param list<int> $deniedTids */
-    private function tidBlockedByDeniedList(int $tid, array $deniedTids): bool
+    private function tidBlockedByDeniedList(int $tid, array $deniedTids, SyntheticTaxonomy $taxonomy): bool
     {
+        $chain = $taxonomy->chainIncludingSelf($tid);
+        if ($chain === []) {
+            $chain = [$tid];
+        }
         foreach ($deniedTids as $denied) {
-            if ($tid === $denied || $this->tidIsSelfOrDescendantOf($tid, $denied)) {
+            if (in_array($denied, $chain, true)) {
                 return true;
             }
         }
@@ -145,25 +219,19 @@ final class LegacyAutoCategoryPolicy
     }
 
     /** @param list<int> $allowedTids */
-    private function tidAllowedByList(int $tid, array $allowedTids): bool
+    private function tidAllowedByList(int $tid, array $allowedTids, SyntheticTaxonomy $taxonomy): bool
     {
+        $chain = $taxonomy->chainIncludingSelf($tid);
+        if ($chain === []) {
+            $chain = [$tid];
+        }
         foreach ($allowedTids as $allowed) {
-            if ($tid === $allowed || $this->tidIsSelfOrDescendantOf($tid, $allowed)) {
+            if (in_array($allowed, $chain, true)) {
                 return true;
             }
         }
 
         return false;
-    }
-
-    private function tidIsSelfOrDescendantOf(int $tid, int $ancestorTid): bool
-    {
-        if ($tid === $ancestorTid) {
-            return true;
-        }
-        $parents = self::PARENT_TIDS[$tid] ?? [];
-
-        return in_array($ancestorTid, $parents, true);
     }
 
     /**
