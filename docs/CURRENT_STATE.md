@@ -4,9 +4,30 @@ Status: EVIDENCE — operational/current-state record; not normative contract au
 Applies to: repository-wide operational and campaign state tracking.
 Supersedes: `docs/CURRENT_STATE.md` at canonical main `4b21cd57b856c0384f9b53862083cc57207214ba`, blob `1f759b8fb012d3038b1dcc13600bb77800ef0625`.
 
-Last updated: 2026-12-03
+Last updated: 2026-12-04
 Owner: BabyPark
 Source of truth for operational facts: production runtime + verified repository evidence.
+
+## 2026-12-04 — PR #182 composer implemented under the owner GO (Draft, not merged)
+
+RISK CLASSIFICATION: HEAVY (§7.0/§13: customer-facing composer and dynamic-fact send gate).
+
+On 2026-12-04 the owner gave a present-dated GO for HEAD `1c8ca2b36f2f445f50236562fc27b18c1372b152`, TREE `d535a286dc37844cb98d8eb11510b6b444a687f8`, and BASE `4b21cd57…`, with the adapter scan and fit (keep-existing), the composer scan and fit R3 (integrate), and the functional set. This closes §3 for both code bases.
+
+The natural-consultation composer `composeSellerMessage` is in the inactive export.
+- **Agent output:** the agent's text carries `[P1]`/`[P2]` markers.
+- **Substitution:** markers are replaced with catalog titles taken from the agent's own `searchProducts` envelopes.
+- **Cards:** cards with URL, price, availability, and variant prices come only from send-time re-reads.
+- **Notes:** closed notes are rendered as owner-approved uk/ru phrases.
+- **Bound:** `catalogMaxAgeMs = 93600000`.
+
+Haiku 5.5, the V3.2 R2 prompt plus one format paragraph, Joolz `all/30`, the specialist button, the handoff, private notes, and the watchdog are unchanged. There is still one LLM call. Regressions 1–11 are in `tests/unit/ai-seller-send-workflow-export.test.mjs`. The traceability is in `docs/AI_SELLER_COMPOSER_IMPLEMENTATION_TRACEABILITY_20261204.md`.
+
+The n8n Code node has no `URL` global, so the product-URL check runs as a stricter canonical-form predicate. Following the GO, the functional set's turn 1 wording was corrected. The new set and fit digests are listed in `docs/AI_SELLER_PRE_CODE_AUTHORIZATION_RECORD_20261203.md`.
+
+When this campaign merges, it becomes true that the composer and the catalog read adapter are in the repository. They stay inactive.
+
+NEXT STEP: HEAVY R1 plus isolated R2 on the frozen manifest, with root `npm test` on Node 24.21.0 after a fresh `npm ci`. Merge, adapter install, n8n import, the §4.1 item 5 functional run on inbox 10, and activation each need their own owner permission. Production was not changed.
 
 ## 2026-12-03 — PR #182 re-pinned; §3 closure and composer go-ahead package (Draft, not merged)
 

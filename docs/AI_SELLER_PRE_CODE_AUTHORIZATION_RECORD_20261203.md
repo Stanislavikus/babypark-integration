@@ -2,7 +2,7 @@
 
 Status: EVIDENCE — records what is and is not proven; does not backdate owner approval.
 Applies-to: Draft PR #182 HEAVY campaign and combined n8n seller launch package.
-Supersedes: `docs/AI_SELLER_PRE_CODE_AUTHORIZATION_RECORD_20261203.md` blob `d3627a446d34e22d801b112c8a18aa082eabb2d3` at `fc7c851722000dfe7b9d6fa165adf5c0a4771e3c`.
+Supersedes: `docs/AI_SELLER_PRE_CODE_AUTHORIZATION_RECORD_20261203.md` blob `88897328d0125391fe4a682facf814d83dfa1cc8` at `1c8ca2b36f2f445f50236562fc27b18c1372b152`.
 Governance: canonical `main` `4b21cd57b856c0384f9b53862083cc57207214ba`, Agreement blob `d145e58f250eec99f3c18f3888b4317fda005800`, §3 «Code written before its scan, fit note, or pre-code go-ahead».
 
 ## Re-pin
@@ -62,6 +62,28 @@ The commit and tree that carry this package are reported with the PR #182 descri
 
 **Scope of the go-ahead.** It authorizes retaining both code bases and implementing the composer, the `catalogMaxAgeMs` value, and their tests in the inactive export. It does not authorize merge, adapter install, n8n import, activation, the live synthetic run, or buyer traffic.
 
+## Owner GO, 2026-12-04
+
+The owner gave a present-dated GO for PR #182, naming:
+
+- HEAD `1c8ca2b36f2f445f50236562fc27b18c1372b152`, TREE `d535a286dc37844cb98d8eb11510b6b444a687f8`, BASE `4b21cd57b856c0384f9b53862083cc57207214ba`
+- Adapter scan `06586bf9…`, adapter fit `cd323811…` — keep-existing
+- Composer scan R3 `78078b19…`, composer fit R3 `8e3835fb…` — integrate
+- Functional set `eb0971a3…`
+
+Authorized: «Реализовать согласованный вариант, установить catalogMaxAgeMs = 93600000, выполнить регрессии 1–11 и заморозить окончательный manifest.» Conditions: «Не пересматривать архитектуру. Не начинать новых исследований. Не добавлять второй LLM-вызов.» Not authorized: «Merge, установка и активация в production данным разрешением не авторизуются.» Directed correction: «При подготовке функциональной приёмки устранить несогласованность формулировки сценария №1 относительно подстановки названий через [P1]/[P2]. При изменении замороженных документов предоставить обновлённые дайджесты.»
+
+This GO closes §3 steps 2–4 for both code bases. The implementation is traced in `docs/AI_SELLER_COMPOSER_IMPLEMENTATION_TRACEABILITY_20261204.md`.
+
+### Frozen documents changed after the GO
+
+| Document | Approved SHA-256 | New SHA-256 | Change |
+|---|---|---|---|
+| `docs/AI_SELLER_FUNCTIONAL_ACCEPTANCE_SET_20261203.md` | `eb0971a37d2e6b463dc40e05ea21dfac1be10d4261aa18384d9906b85c0fc866` | `018ed5053a0110a6dbb56e6c618f7d73ceb4e038daea441b75a0ad0917c2a1af` | Turn 1: names in the text only through `[P1]`/`[P2]` substitution, links only on cards (owner-directed) |
+| `docs/AI_SELLER_RESPONSE_AUTHORIZATION_FIT_20261203.md` | `8e3835fbfba11c2ae4d69b827b82adfc0b643446eb81772a713a4712e070fe10` | `03543beca9347f49564922e049b1ddc43fffec62dd0e939faf1725d147c03a5e` | New functional set digest. Design step 4 and regression 10 now say how `publicUrl` runs without `URL` in the n8n Code node. The approved design is unchanged. |
+
+The adapter scan and fit and the composer scan are unchanged.
+
 ## What **is** proven today
 
 - Formal exact-tree required checks on the earlier PR #182 HEAD `c7189489…` (manifest v5, 1351 tests on Node 24.21.0) per comment 7359976043. That run is not this tree.
@@ -71,6 +93,6 @@ The commit and tree that carry this package are reported with the PR #182 descri
 
 ## Required before merge
 
-HEAVY R1 plus isolated R2 with ZERO BLOCKERS on the final HEAD, under a frozen manifest. Then an owner merge go-ahead bound to the final HEAD, TREE, and BASE, the governance tuple, the manifest digest, and the final-gate bundle.
+The composer is implemented with regressions 1–11 on the campaign HEAD that contains this file. HEAVY R1 plus isolated R2 with ZERO BLOCKERS on the final HEAD, under a frozen manifest. Then an owner merge go-ahead bound to the final HEAD, TREE, and BASE, the governance tuple, the manifest digest, and the final-gate bundle.
 
 No approval is invented or backdated in this file.

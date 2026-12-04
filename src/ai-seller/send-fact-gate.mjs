@@ -1,6 +1,6 @@
 /**
- * Send-time binding of customer dynamic facts to one product and one re-read value.
- * The n8n Code node embeds this file and does not perform HTTP.
+ * AI Seller composer (Agreement §4.1): natural consultation text plus product facts bound to
+ * send-time catalog envelopes. The n8n Code node embeds this file and does not perform HTTP.
  * Catalog re-reads are official HTTP Request nodes upstream of that code.
  */
 
@@ -87,63 +87,204 @@ export function safePrivateBlockedHint() {
   return 'SKIP';
 }
 
-function customerLanguage(lang) {
-  return lang === 'ru' ? 'ru' : 'uk';
+/**
+ * Free-text form of the seller output (Agreement §4.1 item 2). The stock Structured Output Parser
+ * enforces the same pattern; the composer checks it again before any binding.
+ */
+export const SELLER_TEXT_PATTERN = "^(?![\\s\\S]*\\.[A-Za-z\\u0400-\\u04FF])(?:[A-Za-z\\u0400-\\u04FF\\u2019\\u02BC' \\n,.;:!?«»\"()\\u2013\\u2014\\u2026-]|\\[P[12]\\])+$";
+export const SELLER_TEXT_MAX_LENGTH = 700;
+
+export const SELLER_NOTE_PHRASES = Object.freeze({
+  SPECIALIST_PRICE_AVAILABILITY: Object.freeze({
+    uk: 'Актуальну ціну й наявність підтвердить спеціаліст — натисніть «Порадитися з експертом».',
+    ru: 'Актуальную цену и наличие подтвердит специалист — нажмите «Порадитися з експертом».',
+  }),
+  SPECIALIST_DELIVERY_PAYMENT: Object.freeze({
+    uk: 'Умови доставки й оплати для вашого міста підкаже спеціаліст — кнопка «Порадитися з експертом» нижче.',
+    ru: 'Условия доставки и оплаты для вашего города подскажет специалист — кнопка «Порадитися з експертом» ниже.',
+  }),
+  SPECIALIST_DISCOUNT_BABYCARD: Object.freeze({
+    uk: 'Чи діє для вас знижка або BabyCard, перевірить спеціаліст — натисніть «Порадитися з експертом».',
+    ru: 'Действует ли для вас скидка или BabyCard, проверит специалист — нажмите «Порадитися з експертом».',
+  }),
+  SPECIALIST_CHARACTERISTICS: Object.freeze({
+    uk: 'Точні розміри, вагу й сумісність моделі краще звірити зі спеціалістом — він перевірить їх за даними виробника.',
+    ru: 'Точные размеры, вес и совместимость модели лучше сверить со специалистом — он проверит их по данным производителя.',
+  }),
+  SPECIALIST_SAFETY: Object.freeze({
+    uk: 'Встановлення та безпеку автокрісла варто обговорити зі спеціалістом — натисніть «Порадитися з експертом».',
+    ru: 'Установку и безопасность автокресла стоит обсудить со специалистом — нажмите «Порадитися з експертом».',
+  }),
+  ORDER_NEXT_STEP: Object.freeze({
+    uk: 'Оформити замовлення можна на сторінці товару за посиланням вище або разом зі спеціалістом.',
+    ru: 'Оформить заказ можно на странице товара по ссылке выше или вместе со специалистом.',
+  }),
+});
+
+const DEBUG_TOKEN = /(?:^|[^\p{L}\p{N}_])(?:id|oid|aid|nid|vid|fid)\s*[:=#-]\s*\S+/iu;
+const SERIALIZED_PREFIX = /^(?:a|o|s|i|b|d):\d+[:;{]/iu;
+const URI_PREFIX = /^[A-Za-z][A-Za-z0-9+.-]*:/u;
+const SPECIAL_HOST_SUFFIXES = ['localhost', 'local', 'internal', 'invalid', 'test', 'example'];
+
+/** Same predicate as `publicDisplayText` in src/copilot/first-line-public-safety.mjs (§16.3). */
+export function publicDisplayText(raw, { internalIds = [] } = {}) {
+  if (typeof raw !== 'string') return null;
+  let value = raw.normalize('NFC');
+  if (/[\p{Cc}\p{Cf}]/u.test(value)) return null;
+  value = value.replace(/\s+/gu, ' ').trim();
+  const length = [...value].length;
+  if (length < 1 || length > 160) return null;
+  if (URI_PREFIX.test(value) || /^\/\//u.test(value) || /^www\./iu.test(value)) return null;
+  if (DEBUG_TOKEN.test(value) || SERIALIZED_PREFIX.test(value)) return null;
+  if (!Array.isArray(internalIds)) return null;
+  const ids = new Set();
+  for (const id of internalIds) {
+    if (id === null || id === undefined) continue;
+    const normalized = String(id).normalize('NFC').replace(/\s+/gu, ' ').trim();
+    if (normalized.length === 0) return null;
+    ids.add(normalized.toLowerCase());
+  }
+  if (ids.has(value.toLowerCase())) return null;
+  return value;
 }
 
-export function renderVerifiedFact(data, lang) {
-  if (!data || data.status !== 'FACT') return null;
-  if (typeof data.product_id !== 'string' || data.product_id === '') return null;
-  const ru = customerLanguage(lang) === 'ru';
+/**
+ * `publicUrl(raw, 'product')` of src/copilot/first-line-public-safety.mjs for the n8n Code node,
+ * whose task-runner context has no URL global. Accepts only an already canonical https URL on
+ * babypark.ua: lower-case host, no port, credentials, fragment, dot segments, or characters the
+ * WHATWG parser would rewrite. On that subset the merged predicate returns the same string.
+ */
+export function publicUrl(raw, kind) {
+  if (kind !== 'product' || typeof raw !== 'string') return null;
+  const length = [...raw].length;
+  if (length < 1 || length > 4096) return null;
+  if (/[\s\p{Cc}\\]/u.test(raw) || /%(?:0[0-9a-f]|1[0-9a-f]|7f)/iu.test(raw)) return null;
+  const match = /^https:\/\/([a-z0-9.-]+)(\/[A-Za-z0-9\-._~!$&'()*+,;=:@/%]*)(\?[A-Za-z0-9\-._~!$&()*+,;=:@/?%]+)?$/u.exec(raw);
+  if (!match) return null;
+  const [, host, pathPart, query = ''] = match;
+  if (/%(?![0-9A-Fa-f]{2})/u.test(pathPart + query)) return null;
+  if (pathPart.split('/').some((segment) => /^(?:\.|%2e){1,2}$/iu.test(segment))) return null;
+  if (host.length > 253 || !host.includes('.') || /^[0-9.]+$/u.test(host)) return null;
+  if (SPECIAL_HOST_SUFFIXES.some((suffix) => host === suffix || host.endsWith(`.${suffix}`))) return null;
+  if (!host.split('.').every((label) => label.length <= 63 && /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u.test(label))) return null;
+  if (host !== 'babypark.ua' && !host.endsWith('.babypark.ua')) return null;
+  return raw;
+}
+
+function catalogProductCard(title, data, lang, productId) {
+  const ru = lang === 'ru';
+  if (!data || data.status !== 'FACT' || data.product_id !== productId) return null;
   if (data.reason === 'PRODUCT_NOT_IN_STOCK') {
-    const text = ru
-      ? `Товар ${data.product_id}: нет активных вариантов IN_STOCK (PRODUCT_NOT_IN_STOCK).`
-      : `Товар ${data.product_id}: немає активних варіантів IN_STOCK (PRODUCT_NOT_IN_STOCK).`;
-    return {
-      text,
-      fact: { product_id: data.product_id, kind: 'availability', reason: 'PRODUCT_NOT_IN_STOCK' },
-    };
+    return ru ? `«${title}» — сейчас нет в наличии.` : `«${title}» — зараз немає в наявності.`;
   }
+  if (data.currency !== 'UAH') return null;
   if (data.reason === 'PRODUCT_PRICE_SINGLE' || data.reason === 'PRODUCT_PRICE_RANGE') {
-    if (data.currency !== 'UAH') return null;
     const min = data.min_current_minor;
     const max = data.max_current_minor;
-    if (!Number.isSafeInteger(min) || !Number.isSafeInteger(max) || min < 0 || max < min) return null;
-    if (data.reason === 'PRODUCT_PRICE_SINGLE' && min !== max) return null;
-    if (data.reason === 'PRODUCT_PRICE_RANGE' && min === max) return null;
-    const text = min === max
-      ? `Товар ${data.product_id}: ${formatUahMinor(min)} грн.`
-      : (ru
-        ? `Товар ${data.product_id}: от ${formatUahMinor(min)} до ${formatUahMinor(max)} грн.`
-        : `Товар ${data.product_id}: від ${formatUahMinor(min)} до ${formatUahMinor(max)} грн.`);
-    return {
-      text,
-      fact: {
-        product_id: data.product_id,
-        kind: 'price',
-        currency: 'UAH',
-        min_current_minor: min,
-        max_current_minor: max,
-      },
-    };
+    if (!Number.isSafeInteger(min) || !Number.isSafeInteger(max) || min <= 0 || max < min) return null;
+    if (data.reason === 'PRODUCT_PRICE_SINGLE') {
+      if (min !== max) return null;
+      return ru
+        ? `«${title}» — есть в наличии, ${formatUahMinor(min)} грн.`
+        : `«${title}» — є в наявності, ${formatUahMinor(min)} грн.`;
+    }
+    if (min === max) return null;
+    return ru
+      ? `«${title}» — есть в наличии, от ${formatUahMinor(min)} до ${formatUahMinor(max)} грн в зависимости от варианта.`
+      : `«${title}» — є в наявності, від ${formatUahMinor(min)} до ${formatUahMinor(max)} грн залежно від варіанта.`;
   }
   if (data.reason === 'VARIANT_PRICE_LIST') {
-    if (data.currency !== 'UAH' || !Array.isArray(data.variants) || data.variants.length === 0) return null;
-    const variants = [];
-    const lines = [];
+    if (!Array.isArray(data.variants) || data.variants.length === 0) return null;
+    const parts = [];
     for (const row of data.variants) {
       if (!row || typeof row.variant_id !== 'string' || row.variant_id === '') return null;
-      if (!Number.isSafeInteger(row.current_minor) || row.current_minor < 0) return null;
-      const label = ru ? 'вариант' : 'варіант';
-      lines.push(`Товар ${data.product_id}, ${label} ${row.variant_id}: ${formatUahMinor(row.current_minor)} грн.`);
-      variants.push({ variant_id: row.variant_id, current_minor: row.current_minor });
+      if (!Number.isSafeInteger(row.current_minor) || row.current_minor <= 0) return null;
+      const label = publicDisplayText(row.label, { internalIds: [row.variant_id, row.sku, productId] });
+      if (label === null) return null;
+      parts.push(`${label} — ${formatUahMinor(row.current_minor)} грн`);
     }
-    return {
-      text: lines.join('\n'),
-      fact: { product_id: data.product_id, kind: 'variants', currency: 'UAH', variants },
-    };
+    return ru
+      ? `«${title}» — есть в наличии: ${parts.join('; ')}.`
+      : `«${title}» — є в наявності: ${parts.join('; ')}.`;
   }
   return null;
+}
+
+function parseObservation(observation) {
+  let value = observation;
+  if (typeof value === 'string') {
+    try { value = JSON.parse(value); } catch { return []; }
+  }
+  if (Array.isArray(value)) return value.filter((item) => item && typeof item === 'object');
+  return value && typeof value === 'object' ? [value] : [];
+}
+
+/** Title and URL of one product from the agent's searchProducts envelopes of the send generation. */
+function catalogNavigation(productId, intermediateSteps, sendGeneration) {
+  const found = [];
+  for (const step of Array.isArray(intermediateSteps) ? intermediateSteps : []) {
+    for (const body of parseObservation(step?.observation)) {
+      if (body.ok !== true || body.operation !== 'searchProducts') continue;
+      if (body.catalog?.generation_id !== sendGeneration) continue;
+      for (const row of Array.isArray(body.data?.results) ? body.data.results : []) {
+        if (row?.product_id === productId) found.push(row);
+      }
+    }
+  }
+  if (found.length === 0) return { reason: `PRODUCT_NOT_IN_SEARCH:${productId}` };
+  if (found.some((row) => row.title !== found[0].title || row.url !== found[0].url)) {
+    return { reason: `PRODUCT_NAVIGATION_CONFLICT:${productId}` };
+  }
+  const title = publicDisplayText(found[0].title, { internalIds: [productId] });
+  if (title === null) return { reason: `PRODUCT_TITLE_UNSAFE:${productId}` };
+  const url = publicUrl(found[0].url, 'product');
+  if (url === null) return { reason: `PRODUCT_URL_UNSAFE:${productId}` };
+  return { title, url };
+}
+
+function sellerOutputShape(output) {
+  if (!output || typeof output !== 'object' || Array.isArray(output)) return { reason: 'SELLER_OUTPUT_REQUIRED' };
+  const allowed = ['lang', 'text', 'products', 'notes'];
+  if (Object.keys(output).some((key) => !allowed.includes(key))) return { reason: 'SELLER_OUTPUT_FIELD_UNKNOWN' };
+  if (output.lang !== 'uk' && output.lang !== 'ru') return { reason: 'SELLER_LANG_INVALID' };
+  const { text } = output;
+  if (typeof text !== 'string' || text.length < 1 || text.length > SELLER_TEXT_MAX_LENGTH) {
+    return { reason: 'SELLER_TEXT_LENGTH' };
+  }
+  if (!new RegExp(SELLER_TEXT_PATTERN).test(text)) return { reason: 'SELLER_TEXT_FORM' };
+  const products = output.products;
+  if (!Array.isArray(products) || products.length > 2) return { reason: 'SELLER_PRODUCTS_INVALID' };
+  const notes = output.notes === undefined ? [] : output.notes;
+  if (!Array.isArray(notes) || new Set(notes).size !== notes.length) return { reason: 'SELLER_NOTES_INVALID' };
+  if (notes.some((id) => !Object.hasOwn(SELLER_NOTE_PHRASES, id))) return { reason: 'SELLER_NOTE_UNKNOWN' };
+  const slots = new Set();
+  const ids = new Set();
+  for (const product of products) {
+    if (!product || typeof product !== 'object' || Array.isArray(product)) return { reason: 'SELLER_PRODUCT_SHAPE' };
+    if (Object.keys(product).some((key) => !['slot', 'product_id', 'facts'].includes(key))) {
+      return { reason: 'SELLER_PRODUCT_SHAPE' };
+    }
+    if (product.slot !== 'P1' && product.slot !== 'P2') return { reason: 'SELLER_SLOT_INVALID' };
+    if (slots.has(product.slot)) return { reason: 'SELLER_SLOT_DUPLICATE' };
+    slots.add(product.slot);
+    const id = product.product_id;
+    if (typeof id !== 'string' || id === '' || id !== id.trim()) return { reason: 'SELLER_PRODUCT_INVALID' };
+    if (ids.has(id)) return { reason: 'SELLER_PRODUCT_DUPLICATE' };
+    ids.add(id);
+    const facts = product.facts;
+    if (!Array.isArray(facts) || new Set(facts).size !== facts.length) return { reason: 'SELLER_FACTS_INVALID' };
+    if (facts.some((kind) => !Object.hasOwn(CLAIM_OPERATION, kind))) return { reason: 'SELLER_FACTS_INVALID' };
+  }
+  const marked = new Set([...text.matchAll(/\[P([12])\]/g)].map((m) => `P${m[1]}`));
+  for (const slot of marked) if (!slots.has(slot)) return { reason: `MARKER_WITHOUT_PRODUCT:${slot}` };
+  for (const slot of slots) if (!marked.has(slot)) return { reason: `PRODUCT_WITHOUT_MARKER:${slot}` };
+  return { lang: output.lang, text, products, notes };
+}
+
+export function sellerClaims(output) {
+  const products = Array.isArray(output?.products) ? output.products : [];
+  return products.flatMap((product) => (Array.isArray(product?.facts) ? product.facts : [])
+    .map((kind) => ({ product_id: product.product_id, kind })));
 }
 
 function refuse(mode, reason) {
@@ -199,31 +340,44 @@ function bindClaims(claims, factResponses, sendGeneration) {
 }
 
 /**
- * Authorize a customer or private send from structured claims plus send-time fact envelopes.
- * Model prose is not an input. Matching catalog snapshots do not authorize a number from text.
+ * Compose one public reply or one private note (Agreement §4.1).
+ * Free text is the model's consultation; every product name, link, price, and availability
+ * statement is inserted here from catalog envelopes of the send generation.
  * @param {object} input
  * @param {'BOT_PUBLIC'|'AGENT_INTERNAL'|string} input.mode
- * @param {Array<{product_id:string,kind:string}>|null} input.claims
+ * @param {object|null} input.output parsed agent output {lang, text, products, notes}
+ * @param {Array<object>} input.intermediateSteps agent steps holding searchProducts envelopes
  * @param {object|null} input.admissionBody status envelope at admission
  * @param {object|null} input.sendBody status envelope at send
  * @param {number|null} input.maxAgeMs owner max sealed_at age; unset fails closed
  * @param {number} input.nowMs
  * @param {Array<object>} input.factResponses read-API envelopes from the HTTP Request node
- * @param {string} [input.lang]
  */
-export function authorizeCustomerFacingSend(input) {
+export function composeSellerMessage(input) {
   const {
     mode,
-    claims,
+    output,
+    intermediateSteps,
     admissionBody,
     sendBody,
     maxAgeMs,
     nowMs,
     factResponses,
-    lang,
   } = input ?? {};
   if (mode !== 'BOT_PUBLIC' && mode !== 'AGENT_INTERNAL') {
     return { authorized: false, reason: 'UNKNOWN_MODE', content: safePublicFallbackUk(), facts: [] };
+  }
+  const shape = sellerOutputShape(output);
+  if (shape.reason) return refuse(mode, shape.reason);
+  if (mode === 'AGENT_INTERNAL') {
+    if (shape.notes.length > 0) return refuse(mode, 'PRIVATE_NOTES_NOT_ALLOWED');
+    if (shape.text === 'SKIP') return { authorized: true, reason: 'PRIVATE_SKIP', content: 'SKIP', facts: [] };
+    if (!/^(?:Уточнити:|Перевірити:)/u.test(shape.text)) return refuse(mode, 'PRIVATE_PREFIX_REQUIRED');
+  } else if (shape.text.trim().toUpperCase() === 'SKIP') {
+    return refuse(mode, 'PUBLIC_SKIP_NOT_ALLOWED');
+  }
+  if (shape.notes.includes('ORDER_NEXT_STEP') && shape.products.length === 0) {
+    return refuse(mode, 'ORDER_NEXT_STEP_WITHOUT_CARD');
   }
   const admission = requireCatalog(
     admissionBody,
@@ -241,20 +395,42 @@ export function authorizeCustomerFacingSend(input) {
     'SEND_CATALOG_LAYERS_NOT_READY',
   );
   if (send.reason) return refuse(mode, send.reason);
-  if (admission.catalog.generation_id !== send.catalog.generation_id) {
+  const generation = send.catalog.generation_id;
+  if (admission.catalog.generation_id !== generation) {
     return refuse(mode, 'GENERATION_CHANGED_DURING_TURN');
   }
   const responses = Array.isArray(factResponses) ? factResponses : [];
-  const binding = bindClaims(claims, responses, send.catalog.generation_id);
+  const binding = bindClaims(sellerClaims(output), responses, generation);
   if (binding.reason) return refuse(mode, binding.reason);
-  if (binding.bound.length === 0) return refuse(mode, 'NO_BOUND_DYNAMIC_FACT');
-  const lines = [];
+
+  const lang = shape.lang;
+  const titles = {};
+  const cards = [];
   const facts = [];
-  for (const body of binding.bound) {
-    const rendered = renderVerifiedFact(body.data, lang);
-    if (!rendered) return refuse(mode, `FACT_NOT_RENDERABLE:${body.data?.product_id ?? 'unknown'}`);
-    lines.push(rendered.text);
-    facts.push(rendered.fact);
+  for (const product of shape.products) {
+    const productId = product.product_id;
+    const navigation = catalogNavigation(productId, intermediateSteps, generation);
+    if (navigation.reason) return refuse(mode, navigation.reason);
+    titles[product.slot] = navigation.title;
+    const envelopes = Object.fromEntries(binding.bound
+      .filter((body) => body.data?.product_id === productId)
+      .map((body) => [body.operation, body.data]));
+    const price = envelopes[CLAIM_OPERATION.price];
+    const variants = envelopes[CLAIM_OPERATION.variants];
+    if (price && variants && (price.reason === 'PRODUCT_NOT_IN_STOCK') !== (variants.reason === 'PRODUCT_NOT_IN_STOCK')) {
+      return refuse(mode, `FACT_ENVELOPES_DISAGREE:${productId}`);
+    }
+    const data = variants ?? price;
+    let card = `«${navigation.title}»`;
+    if (data) {
+      card = catalogProductCard(navigation.title, data, lang, productId);
+      if (card === null) return refuse(mode, `FACT_NOT_RENDERABLE:${productId}`);
+      facts.push({ product_id: productId, reason: data.reason });
+    }
+    cards.push(`${card}\n${navigation.url}`);
   }
-  return { authorized: true, reason: 'SEND_FACTS_BOUND', content: lines.join('\n'), facts };
+  const text = shape.text.replace(/\[P([12])\]/g, (_, n) => `«${titles[`P${n}`]}»`);
+  const notes = shape.notes.map((id) => SELLER_NOTE_PHRASES[id][lang]);
+  const content = [text, cards.join('\n'), notes.join('\n')].filter((part) => part !== '').join('\n\n');
+  return { authorized: true, reason: 'SELLER_MESSAGE_BOUND', content, facts, lang };
 }

@@ -2,20 +2,21 @@
 
 Status: EVIDENCE — behavioral contract for the inactive combined candidate.
 Applies-to: stock n8n workflow `bpAiSellerChatwootHandoffShadowNov23` plus the Catalog Read API.
-Supersedes: `docs/AI_SELLER_DYNAMIC_FACT_SEND_CONTRACT_20261203.md` blob `5f0259630845eca9b1ddb99f17b4a303af5e05c5` at `bc03ae7f62c8da695cbc5a27d64a8d45b1184799`.
+Supersedes: `docs/AI_SELLER_DYNAMIC_FACT_SEND_CONTRACT_20261203.md` blob `c2604c1f8f47ffdbbc49c48f73c84abdd61e1bcf` at `1c8ca2b36f2f445f50236562fc27b18c1372b152`, which described the claims-only composer.
+Governance: Agreement blob `d145e58f250eec99f3c18f3888b4317fda005800`, §4.1. Design: `docs/AI_SELLER_RESPONSE_AUTHORIZATION_FIT_20261203.md`.
 
 ## Rule
 
-A customer or private dynamic fact is sent only when all of the following are true:
+The Code node `Final send-time fact gate` (`composeSellerMessage` in `src/ai-seller/send-fact-gate.mjs`) publishes a message only when all of the following hold:
 
-1. Admission and send each have a status envelope whose `generation_id` is present and identical.
-2. Both catalogs pass the four-layer gate and the owner age bound in `docs/AI_SELLER_CATALOG_FRESHNESS_BOUNDARY_20261203.md`.
-3. The agent output is a structured object with a `claims` array. Each claim is `{ product_id, kind }` where `kind` is `price` or `variants`. There is no other field the sender reads.
-4. The official HTTP Request node `Catalog fact re-read`, using credential `BabyPark Catalog Read API`, has returned exactly one `ok: true` envelope for that product, operation, and send `generation_id`.
-5. The posted line is rendered from that envelope: minor units and currency for a price, or `PRODUCT_NOT_IN_STOCK` when that is the reason. The model's sentence is not copied.
+1. The agent output passed the stock Structured Output Parser and again the composer's own check of the same shape and free-text pattern: `lang` `uk` or `ru`, `text`, at most two `products` `{slot, product_id, facts}`, and `notes` from the closed set. Every `[P1]`/`[P2]` marker has exactly one product, and every product has its marker.
+2. Admission and send each have a status envelope with the same `generation_id`. Both pass the four-layer gate and `sealed_at` is within `catalogMaxAgeMs = 93600000` (`docs/AI_SELLER_CATALOG_FRESHNESS_BOUNDARY_20261203.md`).
+3. Each requested fact (`products[].facts`) has exactly one `ok: true` envelope from the official HTTP Request node `Catalog fact re-read` (credential `BabyPark Catalog Read API`) for that product, operation, and send generation. No envelope is left unclaimed.
+4. Each product's title and URL come from the agent's own `searchProducts` envelopes of the send generation in `intermediateSteps`, agree across envelopes, and pass `publicDisplayText` and the product `publicUrl` predicate.
+5. The published price, availability, and variant prices are rendered from the bound envelopes. «Є в наявності» / «есть в наличии» is printed only with a price or variant-list fact. Variant labels pass `publicDisplayText` against the variant's IDs, and no internal ID is printed. Closed `notes` become the owner-approved phrases.
 
-If any step fails, public content is the existing Ukrainian fallback and private content is `SKIP`. Matching an earlier tool snapshot to a later snapshot does not authorize text. A regular expression over the model text is not used.
+If any step fails, public content is the existing Ukrainian fallback and private content is `SKIP`. A parser failure takes the agent's error output to the existing specialist handoff. The model's free text never carries a number, currency sign, link, domain, phone, or e-mail address. Its remaining compliance is accepted by the functional set under §4.1 item 5.
 
-The Code node only composes those already fetched envelopes. It does not call HTTP. The seller system message, the model, the specialist button, and the handoff path are unchanged.
+The Code node performs no HTTP. The specialist button, handoff path, private-note path, and watchdog are unchanged.
 
-This document does not authorize merge, import, or buyer traffic. The open owner decisions are `docs/AI_SELLER_RESPONSE_AUTHORIZATION_OWNER_DECISIONS_20261203.md`.
+This document does not authorize merge, import, or buyer traffic.

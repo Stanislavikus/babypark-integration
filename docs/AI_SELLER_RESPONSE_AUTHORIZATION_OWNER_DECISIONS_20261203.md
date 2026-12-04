@@ -2,7 +2,7 @@
 
 Status: EVIDENCE — this file records decisions and open items. It is not an approval.
 Applies-to: the inactive combined seller candidate in Draft PR #182.
-Supersedes: `docs/AI_SELLER_RESPONSE_AUTHORIZATION_OWNER_DECISIONS_20261203.md` blob `6757bbc6a4579171412691959165cce9cfb9528c` at `fc7c851722000dfe7b9d6fa165adf5c0a4771e3c`.
+Supersedes: `docs/AI_SELLER_RESPONSE_AUTHORIZATION_OWNER_DECISIONS_20261203.md` blob `9c86eac9fa955df5536d0ac06fb5fdadebc39743` at `1c8ca2b36f2f445f50236562fc27b18c1372b152`.
 
 ## Direction given by the owner, 2026-12-03T14:52Z
 
@@ -25,6 +25,10 @@ The direction is not a pre-code GO. It names no digest.
 
 These decisions name no digest and are not a pre-code GO.
 
+## Owner GO, 2026-12-04
+
+Given for HEAD `1c8ca2b3…`, TREE `d535a286…`, BASE `4b21cd57…` and the digests of the go-ahead package: keep the adapter, integrate the composer, `catalogMaxAgeMs = 93600000`, regressions 1–11, final manifest. Merge, installation, and production activation are not authorized. Wording and post-GO digests: `docs/AI_SELLER_PRE_CODE_AUTHORIZATION_RECORD_20261203.md`.
+
 ## Result
 
 - Adapter scan `docs/CATALOG_READ_API_OPTIONS_20261202.md` and fit `docs/CATALOG_READ_API_FIT_20261202.md`, refreshed for §3 forward-only closure.
@@ -34,5 +38,4 @@ These decisions name no digest and are not a pre-code GO.
 
 ## Open
 
-1. **Present-dated owner GO** naming the digests and code basis in the package. Until it is given, neither code basis is extended, deployed, or used.
-2. **Not decided here:** merge, adapter install, n8n import, workflow activation, the live synthetic run of the functional set, and buyer traffic. Each needs its own owner permission.
+1. **Not decided here:** merge, adapter install, n8n import, workflow activation, the live synthetic run of the functional set, and buyer traffic. Each needs its own owner permission.

@@ -7,7 +7,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { admissionExpression } from '../src/ai-seller/send-fact-gate.mjs';
+import {
+  SELLER_NOTE_PHRASES,
+  SELLER_TEXT_MAX_LENGTH,
+  SELLER_TEXT_PATTERN,
+  admissionExpression,
+} from '../src/ai-seller/send-fact-gate.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -29,26 +34,51 @@ const BRAND_READ = 'Read owner brand_preferences';
 const CATALOG_CREDENTIAL = {
   httpHeaderAuth: { id: 'bpCatalogReadApiDec02', name: 'BabyPark Catalog Read API' },
 };
-const CLAIM_SCHEMA = JSON.stringify({
+export const CATALOG_MAX_AGE_MS = 93600000;
+export const CATALOG_MAX_AGE_SOURCE = 'owner-approved-20261203';
+
+export const SELLER_SCHEMA = JSON.stringify({
   type: 'object',
   additionalProperties: false,
-  required: ['claims'],
+  required: ['lang', 'text', 'products', 'notes'],
   properties: {
-    claims: {
+    lang: { type: 'string', enum: ['uk', 'ru'] },
+    text: {
+      type: 'string',
+      minLength: 1,
+      maxLength: SELLER_TEXT_MAX_LENGTH,
+      pattern: SELLER_TEXT_PATTERN,
+    },
+    products: {
       type: 'array',
-      maxItems: 4,
+      maxItems: 2,
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['product_id', 'kind'],
+        required: ['slot', 'product_id', 'facts'],
         properties: {
-          product_id: { type: 'string' },
-          kind: { type: 'string', enum: ['price', 'variants'] },
+          slot: { type: 'string', enum: ['P1', 'P2'] },
+          product_id: { type: 'string', minLength: 1 },
+          facts: { type: 'array', uniqueItems: true, items: { type: 'string', enum: ['price', 'variants'] } },
         },
       },
     },
+    notes: {
+      type: 'array',
+      uniqueItems: true,
+      items: { type: 'string', enum: Object.keys(SELLER_NOTE_PHRASES) },
+    },
   },
 }, null, 2);
+
+export const FORMAT_PARAGRAPH = 'ФОРМАТ ВІДПОВІДІ (має пріоритет лише щодо того, де розміщуються ціни, наявність, назви товарів і посилання; усі правила вище діють без змін). Поверни JSON за схемою: lang, text, products, notes. У text пиши саму консультацію без цифр, цін, наявності, посилань і назв конкретних моделей: потреба, загальні критерії, чесне порівняння, одне уточнення наприкінці. Кожну модель із результатів search_products познач у text маркером [P1] або [P2] і додай у products її точний product_id; у facts вкажи price, якщо покупцеві потрібна ціна чи наявність, або variants, якщо питають про варіанти. Назву, посилання, ціну й наявність workflow підставить сам після повторної перевірки каталогу. Те, що не можна підтвердити (доставка, оплата, знижка чи BabyCard, точні характеристики, безпека, оформлення), не пиши в text, а обери відповідний пункт у notes. AGENT_INTERNAL: text — РІВНО SKIP або підказка, що починається з «Уточнити:» чи «Перевірити:»; notes порожні.';
+
+export function withFormatParagraph(systemMessage) {
+  const suffix = `\n\n${FORMAT_PARAGRAPH}`;
+  return systemMessage.endsWith(suffix) ? systemMessage : systemMessage + suffix;
+}
+
+const FACT_CLAIMS = `$('${AGENT}').first().json.output.products.flatMap(p => p.facts.map(kind => ({ product_id: p.product_id, kind })))`;
 
 function edge(node) {
   return { node, type: 'main', index: 0 };
@@ -82,7 +112,7 @@ function gateCode() {
   const source = fs.readFileSync(modulePath, 'utf8')
     .replace(/^\/\*\*[\s\S]*?\*\/\n/, '')
     .replace(/^export /gm, '');
-  return `// Composer only. The Code node cannot make HTTP requests.
+  return `// Composer only (Agreement §4.1). The Code node cannot make HTTP requests.
 // Send-time catalog reads are the HTTP Request node "${FACT_HTTP}" with credential BabyPark Catalog Read API.
 ${source}
 const ageItem = $('${AGE}').first().json;
@@ -90,17 +120,13 @@ const admissionBody = $('${STATUS}').first().json;
 const sendBody = $('${SEND_STATUS}').first().json;
 const agent = $('${AGENT}').first().json;
 const turn = $('Restore one-turn prompt without transcript persistence').first().json;
-const output = agent?.output;
-const claims = output && typeof output === 'object' && !Array.isArray(output) && Array.isArray(output.claims)
-  ? output.claims
-  : null;
 const factResponses = $input.all().map((item) => item.json).filter((body) => (
   body && body.ok === true && (body.operation === 'getProductPriceFact' || body.operation === 'getVariantPriceListFact')
 ));
-const gate = authorizeCustomerFacingSend({
+const gate = composeSellerMessage({
   mode: turn.mode,
-  lang: turn.lang,
-  claims,
+  output: agent?.output ?? null,
+  intermediateSteps: Array.isArray(agent?.intermediateSteps) ? agent.intermediateSteps : [],
   admissionBody,
   sendBody,
   maxAgeMs: ageItem?.catalogMaxAgeMs ?? null,
@@ -128,7 +154,8 @@ export function patchWorkflow(raw) {
   const agent = wf.nodes.find((node) => node.name === AGENT);
   if (!agent) throw new Error(`missing ${AGENT}`);
   agent.parameters.hasOutputParser = true;
-  if (agent.parameters?.options) agent.parameters.options.returnIntermediateSteps = true;
+  agent.parameters.options.returnIntermediateSteps = true;
+  agent.parameters.options.systemMessage = withFormatParagraph(agent.parameters.options.systemMessage);
 
   upsert(wf, {
     id: 'c0ffee00-age-bound-0000-000000000001',
@@ -146,13 +173,13 @@ export function patchWorkflow(raw) {
             id: 'c0ffee00-age-bound-field-000000000001',
             name: 'catalogMaxAgeMs',
             type: 'number',
-            value: '={{ null }}',
+            value: CATALOG_MAX_AGE_MS,
           },
           {
             id: 'c0ffee00-age-bound-field-000000000002',
             name: 'catalogMaxAgeSource',
             type: 'string',
-            value: 'owner-unset',
+            value: CATALOG_MAX_AGE_SOURCE,
           },
         ],
       },
@@ -167,7 +194,7 @@ export function patchWorkflow(raw) {
     position: [2100, 1020],
     parameters: {
       schemaType: 'manual',
-      inputSchema: CLAIM_SCHEMA,
+      inputSchema: SELLER_SCHEMA,
       autoFix: false,
     },
   });
@@ -185,7 +212,7 @@ export function patchWorkflow(raw) {
         conditions: [
           {
             id: 'c0ffee00-claims-if-cond-000000000001',
-            leftValue: `={{ (() => { const output = $('${AGENT}').first().json.output; return output && typeof output === 'object' && !Array.isArray(output) && Array.isArray(output.claims) && output.claims.length > 0 ? 'YES' : 'NO'; })() }}`,
+            leftValue: `={{ (() => { const output = $('${AGENT}').first().json.output; return output && typeof output === 'object' && !Array.isArray(output) && Array.isArray(output.products) && output.products.every(p => p && Array.isArray(p.facts)) && output.products.some(p => p.facts.length > 0) ? 'YES' : 'NO'; })() }}`,
             rightValue: 'YES',
             operator: { type: 'string', operation: 'equals' },
           },
@@ -211,7 +238,7 @@ export function patchWorkflow(raw) {
             id: 'c0ffee00-shape-claims-field-000000001',
             name: 'claims',
             type: 'array',
-            value: `={{ $('${AGENT}').first().json.output.claims }}`,
+            value: `={{ ${FACT_CLAIMS} }}`,
           },
         ],
       },
@@ -285,7 +312,7 @@ export function patchWorkflow(raw) {
   }
 
   wf.active = false;
-  wf.description = 'STANDBY / TEST INBOX 10 ONLY. Inactive combined candidate. Send path re-reads catalog facts with the official HTTP Request node and composes customer facts from those envelopes. catalogMaxAgeMs is owner-unset, so admission fails closed. Not a merge or activation GO.';
+  wf.description = 'STANDBY / TEST INBOX 10 ONLY. Inactive combined candidate. Natural consultation (Agreement §4.1): product names, links, prices and availability are inserted by the composer from send-generation catalog envelopes re-read by the official HTTP Request node. catalogMaxAgeMs 93600000 (owner-approved 2026-12-03). Not a merge or activation GO.';
   return wrapped ? [wf] : wf;
 }
 

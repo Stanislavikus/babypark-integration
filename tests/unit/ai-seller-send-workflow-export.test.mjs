@@ -3,14 +3,30 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { patchWorkflow } from '../../scripts/patch-ai-seller-send-gate-workflow.mjs';
-import { safePublicFallbackUk } from '../../src/ai-seller/send-fact-gate.mjs';
+import {
+  CATALOG_MAX_AGE_MS,
+  FORMAT_PARAGRAPH,
+  patchWorkflow,
+} from '../../scripts/patch-ai-seller-send-gate-workflow.mjs';
+import {
+  publicDisplayText as inlinedDisplayText,
+  publicUrl as inlinedUrl,
+  safePublicFallbackUk,
+} from '../../src/ai-seller/send-fact-gate.mjs';
+import {
+  publicDisplayText as mergedDisplayText,
+  publicUrl as mergedUrl,
+} from '../../src/copilot/first-line-public-safety.mjs';
 
-const EXPORT_PATH = 'docs/evidence/ai-seller-combined-candidate-20261203/SELLER_TEST_INACTIVE_SEND_GATE_20261203.json';
-const SYSTEM_MESSAGE_SHA256 = '1fd81ea34a81d8184953181611c8b5c0d2774eb56cd18c1bb48389cee366c77f';
-const NOW = Date.parse('2026-12-03T12:00:00.000Z');
+const EVIDENCE = 'docs/evidence/ai-seller-combined-candidate-20261203';
+const EXPORT_PATH = `${EVIDENCE}/SELLER_TEST_INACTIVE_SEND_GATE_20261203.json`;
+const V32_R2_SYSTEM_MESSAGE_SHA256 = '1fd81ea34a81d8184953181611c8b5c0d2774eb56cd18c1bb48389cee366c77f';
+const WATCHDOG_SHA256 = '6e66f6ff2f294277ab29b0c687f44834f489d7dcd6f73ae9a57a8c843383e5ba';
+const AGENT = 'Claude Haiku V3.2 — public or private';
+const GATE = 'Final send-time fact gate';
+const NOW = Date.parse('2026-12-04T09:00:00.000Z');
 const HOUR = 60 * 60 * 1000;
-const AGE_FIXTURE_MS = 26 * HOUR;
+const GEN = 'g_send';
 
 const raw = JSON.parse(fs.readFileSync(EXPORT_PATH, 'utf8'));
 const wf = raw[0];
@@ -37,6 +53,35 @@ function hasEdge(src, target, outputIndex = 0) {
   return edges().some((edge) => edge.src === src && edge.target === target && edge.outputIndex === outputIndex && edge.kind === 'main');
 }
 
+// Validator for the keywords the exported schema uses, with @n8n/json-schema-to-zod semantics:
+// strict objects, enum, string min/max on UTF-16 length, pattern as new RegExp(pattern) without flags,
+// array maxItems and uniqueItems.
+function schemaAccepts(schema, value) {
+  if (schema.enum && !schema.enum.includes(value)) return false;
+  if (schema.type === 'string') {
+    if (typeof value !== 'string') return false;
+    if (schema.minLength !== undefined && value.length < schema.minLength) return false;
+    if (schema.maxLength !== undefined && value.length > schema.maxLength) return false;
+    if (schema.pattern !== undefined && !new RegExp(schema.pattern).test(value)) return false;
+    return true;
+  }
+  if (schema.type === 'array') {
+    if (!Array.isArray(value)) return false;
+    if (schema.maxItems !== undefined && value.length > schema.maxItems) return false;
+    if (schema.uniqueItems && new Set(value.map((item) => JSON.stringify(item))).size !== value.length) return false;
+    return value.every((item) => schemaAccepts(schema.items, item));
+  }
+  if (schema.type === 'object') {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+    if ((schema.required ?? []).some((key) => !Object.hasOwn(value, key))) return false;
+    if (schema.additionalProperties === false && Object.keys(value).some((key) => !Object.hasOwn(schema.properties, key))) return false;
+    return Object.entries(value).every(([key, item]) => schemaAccepts(schema.properties[key], item));
+  }
+  return false;
+}
+
+const SCHEMA = JSON.parse(node('Structured catalog claims').parameters.inputSchema);
+
 const FRESH_LAYERS = Object.fromEntries(['taxonomy', 'content', 'commercial', 'stock'].map((name) => [name, {
   accepted_watermark: '1796228830556620',
   freshness_state: 'FRESH',
@@ -44,34 +89,46 @@ const FRESH_LAYERS = Object.fromEntries(['taxonomy', 'content', 'commercial', 's
   need_reconcile: false,
 }]));
 
-function catalog(ageMs = HOUR, generation = 'g_test') {
+function catalog(ageMs = HOUR, generation = GEN) {
+  return { generation_id: generation, sealed_at: new Date(NOW - ageMs).toISOString(), layers: FRESH_LAYERS };
+}
+
+const HUB = { product_id: 'prod_hub', title: 'Joolz Hub+ Brilliant Black', url: 'https://babypark.ua/joolz-hub-plus-brilliant-black', brand: 'Joolz' };
+const ALT = { product_id: 'prod_alt', title: 'Bugaboo Butterfly Black', url: 'https://babypark.ua/bugaboo-butterfly-black', brand: 'Bugaboo' };
+const AER = { product_id: 'prod_aer', title: 'Joolz Aer+ Sage Green', url: 'https://babypark.ua/joolz-aer-plus-sage-green', brand: 'Joolz' };
+
+function searchStep(rows, generation = GEN) {
   return {
-    generation_id: generation,
-    sealed_at: new Date(NOW - ageMs).toISOString(),
-    layers: FRESH_LAYERS,
+    action: { tool: 'Catalog_tool__search_products', toolInput: { query: 'коляска', language: 'uk' } },
+    observation: JSON.stringify({
+      ok: true,
+      operation: 'searchProducts',
+      catalog: catalog(HOUR, generation),
+      data: { query: 'коляска', count: rows.length, results: rows },
+    }),
   };
 }
 
-function priceResponse(productId, minor) {
+function priceFact(productId, min, max = min, generation = GEN) {
   return {
     ok: true,
     operation: 'getProductPriceFact',
-    catalog: catalog(),
+    catalog: catalog(HOUR, generation),
     data: {
       status: 'FACT',
-      reason: 'PRODUCT_PRICE_SINGLE',
+      reason: min === max ? 'PRODUCT_PRICE_SINGLE' : 'PRODUCT_PRICE_RANGE',
       product_id: productId,
       currency: 'UAH',
-      min_current_minor: minor,
-      max_current_minor: minor,
+      min_current_minor: min,
+      max_current_minor: max,
     },
   };
 }
 
-function notInStockResponse(productId) {
+function notInStock(productId, operation = 'getProductPriceFact') {
   return {
     ok: true,
-    operation: 'getProductPriceFact',
+    operation,
     catalog: catalog(),
     data: {
       status: 'FACT',
@@ -80,20 +137,37 @@ function notInStockResponse(productId) {
       currency: null,
       min_current_minor: null,
       max_current_minor: null,
+      ...(operation === 'getVariantPriceListFact' ? { variants: [] } : {}),
     },
   };
 }
 
-function runExportedGate({ output, mode = 'BOT_PUBLIC', lang = 'uk', items, maxAgeMs, admission, send }) {
+function variantFact(productId, variants) {
+  return {
+    ok: true,
+    operation: 'getVariantPriceListFact',
+    catalog: catalog(),
+    data: { status: 'FACT', reason: 'VARIANT_PRICE_LIST', product_id: productId, currency: 'UAH', variants },
+  };
+}
+
+function runGate({
+  output,
+  steps = [],
+  items = [],
+  mode = 'BOT_PUBLIC',
+  maxAgeMs = CATALOG_MAX_AGE_MS,
+  admission,
+  send,
+}) {
   const status = { ok: true, catalog: catalog() };
   const nodes = {
-    'Catalog freshness age bound': { catalogMaxAgeMs: maxAgeMs, catalogMaxAgeSource: 'test-fixture' },
+    'Catalog freshness age bound': { catalogMaxAgeMs: maxAgeMs },
     'Catalog status (freshness gate)': admission ?? status,
     'Catalog send-boundary status': send ?? status,
-    'Claude Haiku V3.2 — public or private': { output },
-    'Restore one-turn prompt without transcript persistence': { mode, lang },
+    [AGENT]: { output, intermediateSteps: steps },
+    'Restore one-turn prompt without transcript persistence': { mode, lang: 'uk' },
   };
-  const helpers = new Proxy({}, { get() { throw new Error('HTTP_IN_CODE'); } });
   const sandbox = {
     $: (name) => ({
       first() {
@@ -103,223 +177,369 @@ function runExportedGate({ output, mode = 'BOT_PUBLIC', lang = 'uk', items, maxA
     }),
     $input: { all: () => items.map((json) => ({ json })) },
     Date: { now: () => NOW, parse: Date.parse },
-    console,
   };
-  const returned = vm.runInNewContext(
-    `(function () {\n${node('Final send-time fact gate').parameters.jsCode}\n}).call(this)`,
-    sandbox,
-    { timeout: 1000 },
-  );
+  const returned = vm.runInNewContext(`(function () {\n${node(GATE).parameters.jsCode}\n}).call(this)`, sandbox, { timeout: 1000 });
   return returned[0].json;
 }
 
-function evalAdmission(body) {
-  const expression = node('Catalog layers ready for admission?').parameters.conditions.conditions[0].leftValue;
-  const js = expression.slice('={{ '.length, -(' }}'.length));
-  return vm.runInNewContext(js, {
-    $json: body,
-    Date: { now: () => NOW, parse: Date.parse },
-  }, { timeout: 1000 });
+const TEXT_A = 'Для міста з вузьким ліфтом головне — компактне складання однією рукою, невелика ширина шасі та колеса, які легко долають бруківку й бордюри. Серед моделей у каталозі для такого запиту варто подивитися [P1]. Якщо хочеться простіший і легший варіант, зверніть увагу на [P2]. Підкажіть, будь ласка, яка ширина дверей вашого ліфта?';
+const OUTPUT_A = {
+  lang: 'uk',
+  text: TEXT_A,
+  products: [
+    { slot: 'P1', product_id: HUB.product_id, facts: ['price'] },
+    { slot: 'P2', product_id: ALT.product_id, facts: ['price'] },
+  ],
+  notes: ['SPECIALIST_CHARACTERISTICS'],
+};
+const ITEMS_A = [priceFact(HUB.product_id, 3199000), priceFact(ALT.product_id, 1499000, 1549000)];
+
+function runA(overrides = {}) {
+  return runGate({ output: OUTPUT_A, steps: [searchStep([HUB, ALT])], items: ITEMS_A, ...overrides });
 }
 
-test('exported workflow graph is intact and the admission rename is connected', () => {
-  const serialized = JSON.stringify(wf);
-  assert.equal(serialized.includes('Catalog fresh (≤36h, all layers FRESH)?'), false);
+function refused(result, reason, mode = 'BOT_PUBLIC') {
+  assert.equal(result.authorized, false);
+  assert.equal(result.reason, reason);
+  assert.equal(result.content, mode === 'AGENT_INTERNAL' ? 'SKIP' : safePublicFallbackUk());
+}
+
+test('regression 1: example A (uk, Joolz first, two prices) renders exactly', () => {
+  for (const output of [OUTPUT_A]) assert.equal(schemaAccepts(SCHEMA, output), true);
+  const result = runA();
+  assert.equal(result.authorized, true);
+  assert.equal(result.content, [
+    TEXT_A.replace('[P1]', `«${HUB.title}»`).replace('[P2]', `«${ALT.title}»`),
+    '',
+    `«${HUB.title}» — є в наявності, 31 990 грн.`,
+    HUB.url,
+    `«${ALT.title}» — є в наявності, від 14 990 до 15 490 грн залежно від варіанта.`,
+    ALT.url,
+    '',
+    'Точні розміри, вагу й сумісність моделі краще звірити зі спеціалістом — він перевірить їх за даними виробника.',
+  ].join('\n'));
+});
+
+test('regression 1 and 8: example B (ru, out of stock plus an alternative) renders the ru cards', () => {
+  const text = 'Для поездок обычно смотрят на вес, складывание одной рукой и размер в сложенном виде; правила провоза коляски в салоне лучше заранее уточнить у авиакомпании. По [P1] текущее наличие указано ниже. Если нужна замена, посмотрите [P2]. Скажите, пожалуйста, коляска нужна только для поездок или и на каждый день?';
+  const output = {
+    lang: 'ru',
+    text,
+    products: [
+      { slot: 'P1', product_id: AER.product_id, facts: ['price'] },
+      { slot: 'P2', product_id: ALT.product_id, facts: ['price'] },
+    ],
+    notes: [],
+  };
+  assert.equal(schemaAccepts(SCHEMA, output), true);
+  const result = runGate({
+    output,
+    steps: [searchStep([AER, ALT])],
+    items: [notInStock(AER.product_id), priceFact(ALT.product_id, 1999000)],
+  });
+  assert.equal(result.authorized, true);
+  assert.equal(result.content, [
+    text.replace('[P1]', `«${AER.title}»`).replace('[P2]', `«${ALT.title}»`),
+    '',
+    `«${AER.title}» — сейчас нет в наличии.`,
+    AER.url,
+    `«${ALT.title}» — есть в наличии, 19 990 грн.`,
+    ALT.url,
+  ].join('\n'));
+});
+
+test('regression 1 and 8: example C (discount, no product) and ru closed phrases', () => {
+  const text = 'Розумію, для великої покупки це важливо. Скажіть, будь ласка, яку модель ви розглядаєте — тоді умови можна буде перевірити саме для неї.';
+  const output = { lang: 'uk', text, products: [], notes: ['SPECIALIST_DISCOUNT_BABYCARD'] };
+  assert.equal(schemaAccepts(SCHEMA, output), true);
+  const result = runGate({ output });
+  assert.equal(result.authorized, true);
+  assert.equal(result.content, `${text}\n\nЧи діє для вас знижка або BabyCard, перевірить спеціаліст — натисніть «Порадитися з експертом».`);
+  const ru = runGate({ output: { lang: 'ru', text: 'Понимаю, это важно.', products: [], notes: ['SPECIALIST_DELIVERY_PAYMENT', 'SPECIALIST_SAFETY'] } });
+  assert.equal(ru.content, [
+    'Понимаю, это важно.',
+    '',
+    'Условия доставки и оплаты для вашего города подскажет специалист — кнопка «Порадитися з експертом» ниже.',
+    'Установку и безопасность автокресла стоит обсудить со специалистом — нажмите «Порадитися з експертом».',
+  ].join('\n'));
+});
+
+test('regression 1: example E (private note to the seller) renders exactly', () => {
+  const text = 'Уточнити: бюджет і чи потрібна люлька з народження. Перевірити: чи проходить [P1] у ліфт покупця за габаритами виробника.';
+  const output = { lang: 'uk', text, products: [{ slot: 'P1', product_id: HUB.product_id, facts: ['price'] }], notes: [] };
+  assert.equal(schemaAccepts(SCHEMA, output), true);
+  const result = runGate({ mode: 'AGENT_INTERNAL', output, steps: [searchStep([HUB])], items: [priceFact(HUB.product_id, 3199000)] });
+  assert.equal(result.authorized, true);
+  assert.equal(result.content, [
+    text.replace('[P1]', `«${HUB.title}»`),
+    '',
+    `«${HUB.title}» — є в наявності, 31 990 грн.`,
+    HUB.url,
+  ].join('\n'));
+  const skip = runGate({ mode: 'AGENT_INTERNAL', output: { lang: 'uk', text: 'SKIP', products: [], notes: [] } });
+  assert.deepEqual([skip.reason, skip.content], ['PRIVATE_SKIP', 'SKIP']);
+  refused(runGate({ mode: 'AGENT_INTERNAL', output: { lang: 'uk', text: 'Покупець думає.', products: [], notes: [] } }), 'PRIVATE_PREFIX_REQUIRED', 'AGENT_INTERNAL');
+});
+
+test('regression 1: example D, every send-time refusal publishes the fallback and no fact', () => {
+  const cases = [
+    [{ maxAgeMs: null }, 'FRESHNESS_AGE_UNBOUND'],
+    [{ send: { ok: true, catalog: catalog(30 * HOUR) } }, 'FRESHNESS_AGE_EXCEEDED'],
+    [{ send: { ok: true, catalog: catalog(HOUR, 'g_other') } }, 'GENERATION_CHANGED_DURING_TURN'],
+    [{ items: [ITEMS_A[0]] }, `CLAIM_NOT_REVERIFIED:${ALT.product_id}`],
+    [{ steps: [searchStep([HUB, { ...ALT, url: 'https://evil.example.org/a' }])] }, `PRODUCT_URL_UNSAFE:${ALT.product_id}`],
+    [{ output: { ...OUTPUT_A, text: `${TEXT_A} Дивіться [P3].` } }, 'SELLER_TEXT_FORM'],
+  ];
+  for (const [overrides, reason] of cases) {
+    const result = runA(overrides);
+    refused(result, reason);
+    for (const forbidden of ['31 990', 'грн', HUB.title, HUB.url]) assert.equal(result.content.includes(forbidden), false, `${reason}: ${forbidden}`);
+  }
+});
+
+test('regression 2: example F and every form class are rejected by the exported schema', () => {
+  const base = { lang: 'uk', products: [{ slot: 'P1', product_id: HUB.product_id, facts: ['price'] }], notes: [] };
+  assert.equal(schemaAccepts(SCHEMA, { ...base, text: 'Гарний вибір — [P1], зараз вона коштує 31 990 грн.' }), false);
+  for (const text of [
+    'Модель [P1] на 3 роки.',
+    'Ціна [P1] у ₴.',
+    'Знижка [P1] у %.',
+    'Ціна [P1] у $.',
+    'Ціна [P1] у €.',
+    'Дивіться [P1] http://babypark.ua сторінку.',
+    'Дивіться [P1] на babypark.ua сторінці.',
+    'Дзвоніть щодо [P1] на +380.',
+    'Пишіть [P1] на shop@babypark.ua зараз.',
+    'Дивіться [P1] і [P3].',
+    `[P1] ${'а'.repeat(700)}`,
+  ]) {
+    assert.equal(schemaAccepts(SCHEMA, { ...base, text }), false, text);
+    refused(runGate({ output: { ...base, text }, steps: [searchStep([HUB])], items: [priceFact(HUB.product_id, 3199000)] }), text.length > 700 ? 'SELLER_TEXT_LENGTH' : 'SELLER_TEXT_FORM');
+  }
+  assert.equal(schemaAccepts(SCHEMA, { ...base, text: 'Дивіться [P1].', notes: ['FREE_SHIPPING'] }), false);
+  assert.equal(schemaAccepts(SCHEMA, { ...base, text: 'Дивіться [P1].', extra: 'x' }), false);
+  assert.equal(schemaAccepts(SCHEMA, { ...base, text: 'Дивіться [P1].' }), true);
+  refused(runGate({ output: { ...base, text: 'Дивіться [P1].', notes: ['FREE_SHIPPING'] }, steps: [searchStep([HUB])], items: [priceFact(HUB.product_id, 3199000)] }), 'SELLER_NOTE_UNKNOWN');
+});
+
+test('regression 3: marker without product, product without marker, duplicate slot', () => {
+  refused(runA({ output: { ...OUTPUT_A, products: [OUTPUT_A.products[0]] }, items: [ITEMS_A[0]] }), 'MARKER_WITHOUT_PRODUCT:P2');
+  refused(runA({ output: { ...OUTPUT_A, text: 'Варто подивитися [P1].' } }), 'PRODUCT_WITHOUT_MARKER:P2');
+  refused(runA({ output: { ...OUTPUT_A, products: [OUTPUT_A.products[0], { ...OUTPUT_A.products[1], slot: 'P1' }] } }), 'SELLER_SLOT_DUPLICATE');
+});
+
+test('regression 4: names and links bind only to safe searchProducts rows of the send generation', () => {
+  refused(runA({ steps: [searchStep([HUB, ALT], 'g_other')] }), `PRODUCT_NOT_IN_SEARCH:${HUB.product_id}`);
+  refused(runA({ steps: [searchStep([HUB, ALT]), searchStep([{ ...HUB, title: 'Joolz Hub+ Grey' }, ALT])] }), `PRODUCT_NAVIGATION_CONFLICT:${HUB.product_id}`);
+  refused(runA({ steps: [searchStep([HUB])] }), `PRODUCT_NOT_IN_SEARCH:${ALT.product_id}`);
+  refused(runA({ steps: [searchStep([{ ...HUB, title: HUB.product_id.toUpperCase() }, ALT])] }), `PRODUCT_TITLE_UNSAFE:${HUB.product_id}`);
+  refused(runA({ steps: [searchStep([{ ...HUB, title: 'Коляска oid:32976' }, ALT])] }), `PRODUCT_TITLE_UNSAFE:${HUB.product_id}`);
+  refused(runA({ steps: [searchStep([{ ...HUB, url: 'https://babypark.ua.evil.example/a' }, ALT])] }), `PRODUCT_URL_UNSAFE:${HUB.product_id}`);
+  refused(runA({ steps: [{ observation: 'not json' }] }), `PRODUCT_NOT_IN_SEARCH:${HUB.product_id}`);
+  const otherGenerationExtra = runA({ steps: [searchStep([{ ...HUB, title: 'Old title' }], 'g_old'), searchStep([HUB, ALT])] });
+  assert.equal(otherGenerationExtra.authorized, true);
+  assert.equal(otherGenerationExtra.content.includes('Old title'), false);
+});
+
+test('regression 5: send-time values, product binding, stock, admission, age, generation', () => {
+  const checked = runA({ items: [priceFact(HUB.product_id, 4050000), ITEMS_A[1]] });
+  assert.equal(checked.authorized, true);
+  assert.match(checked.content, /«Joolz Hub\+ Brilliant Black» — є в наявності, 40 500 грн\./);
+  assert.equal(checked.content.includes('12 000'), false);
+  refused(runA({ output: { ...OUTPUT_A, text: 'Ціна [P1] — дванадцять тисяч, [P2] теж.' }, items: [priceFact('prod_other', 4050000), ITEMS_A[1]] }), `CLAIM_NOT_REVERIFIED:${HUB.product_id}`);
+  refused(runA({ output: { ...OUTPUT_A, text: 'Ціна [P1] 12 000 грн, [P2] теж.' } }), 'SELLER_TEXT_FORM');
+  const stock = runA({ items: [notInStock(HUB.product_id), ITEMS_A[1]] });
+  assert.equal(stock.authorized, true);
+  assert.match(stock.content, /«Joolz Hub\+ Brilliant Black» — зараз немає в наявності\./);
+  assert.equal(stock.content.includes('є в наявності, 31'), false);
+  refused(runA({ admission: { ok: false } }), 'ADMISSION_SNAPSHOT_MISSING');
+  refused(runA({ maxAgeMs: null }), 'FRESHNESS_AGE_UNBOUND');
+  refused(runA({ admission: { ok: true, catalog: catalog(27 * HOUR) } }), 'FRESHNESS_AGE_EXCEEDED');
+  refused(runA({ items: [priceFact(HUB.product_id, 3199000, 3199000, 'g_other'), ITEMS_A[1]] }), `FACT_GENERATION_MISMATCH:${HUB.product_id}`);
+  refused(runA({ items: [...ITEMS_A, priceFact('prod_unclaimed', 100)] }), 'UNCLAIMED_FACT_RESPONSE');
+  refused(runA({ output: 'Цей товар є в наявності.' }), 'SELLER_OUTPUT_REQUIRED');
+});
+
+test('regression 6: variant list labels are public-safe and variant IDs never appear', () => {
+  const output = { lang: 'uk', text: 'Варіанти [P1] нижче.', products: [{ slot: 'P1', product_id: HUB.product_id, facts: ['variants'] }], notes: [] };
+  const rows = [
+    { variant_id: 'var_1', sku: 'JH-BLK', label: 'Brilliant Black', current_minor: 3199000 },
+    { variant_id: 'var_2', sku: 'JH-GRY', label: 'Stone Grey', current_minor: 3249000 },
+  ];
+  const ok = runGate({ output, steps: [searchStep([HUB])], items: [variantFact(HUB.product_id, rows)] });
+  assert.equal(ok.authorized, true);
+  assert.match(ok.content, /«Joolz Hub\+ Brilliant Black» — є в наявності: Brilliant Black — 31 990 грн; Stone Grey — 32 490 грн\./);
+  for (const id of ['var_1', 'var_2', 'JH-BLK', HUB.product_id]) assert.equal(ok.content.includes(id), false, id);
+  for (const label of [null, 'JH-GRY', 'var_2', 'Grey vid:2']) {
+    const bad = rows.map((row, index) => (index === 1 ? { ...row, label } : row));
+    refused(runGate({ output, steps: [searchStep([HUB])], items: [variantFact(HUB.product_id, bad)] }), `FACT_NOT_RENDERABLE:${HUB.product_id}`);
+  }
+  const none = runGate({ output, steps: [searchStep([HUB])], items: [notInStock(HUB.product_id, 'getVariantPriceListFact')] });
+  assert.match(none.content, /зараз немає в наявності/);
+
+  const both = { ...output, products: [{ ...output.products[0], facts: ['price', 'variants'] }] };
+  const one = runGate({ output: both, steps: [searchStep([HUB])], items: [priceFact(HUB.product_id, 3199000, 3249000), variantFact(HUB.product_id, rows)] });
+  assert.equal(one.authorized, true);
+  assert.equal(one.content.split('\n').filter((line) => line.startsWith('«')).length, 1);
+  assert.match(one.content, /є в наявності: Brilliant Black — 31 990 грн; Stone Grey — 32 490 грн\./);
+  refused(runGate({ output: both, steps: [searchStep([HUB])], items: [notInStock(HUB.product_id), variantFact(HUB.product_id, rows)] }), `FACT_ENVELOPES_DISAGREE:${HUB.product_id}`);
+});
+
+test('regression 7: ORDER_NEXT_STEP needs a card, private notes must be empty, public SKIP is refused', () => {
+  refused(runGate({ output: { lang: 'uk', text: 'Можна оформити.', products: [], notes: ['ORDER_NEXT_STEP'] } }), 'ORDER_NEXT_STEP_WITHOUT_CARD');
+  const order = runGate({
+    output: { lang: 'uk', text: 'Гарний вибір — [P1].', products: [{ slot: 'P1', product_id: HUB.product_id, facts: [] }], notes: ['ORDER_NEXT_STEP'] },
+    steps: [searchStep([HUB])],
+  });
+  assert.equal(order.content, `Гарний вибір — «${HUB.title}».\n\n«${HUB.title}»\n${HUB.url}\n\nОформити замовлення можна на сторінці товару за посиланням вище або разом зі спеціалістом.`);
+  refused(runGate({ mode: 'AGENT_INTERNAL', output: { lang: 'uk', text: 'Уточнити: бюджет.', products: [], notes: ['SPECIALIST_SAFETY'] } }), 'PRIVATE_NOTES_NOT_ALLOWED', 'AGENT_INTERNAL');
+  refused(runGate({ output: { lang: 'uk', text: 'SKIP', products: [], notes: [] } }), 'PUBLIC_SKIP_NOT_ALLOWED');
+});
+
+test('regression 9: prompt, Joolz path, handoff, button, watchdog, and no HTTP in the Code node', () => {
+  const system = node(AGENT).parameters.options.systemMessage;
+  const base = system.slice(0, system.length - FORMAT_PARAGRAPH.length - 2);
+  assert.equal(crypto.createHash('sha256').update(base).digest('hex'), V32_R2_SYSTEM_MESSAGE_SHA256);
+  assert.equal(system, `${base}\n\n${FORMAT_PARAGRAPH}`);
+  assert.equal(node(AGENT).parameters.options.returnIntermediateSteps, true);
+  assert.equal(node(AGENT).parameters.hasOutputParser, true);
+  assert.equal(node(AGENT).onError, 'continueErrorOutput');
+  assert.equal(node('Claude Haiku 5.5 (existing DEV credential)').parameters.model.value, 'claude-haiku-5-5');
+  assert.equal(hasEdge('Catalog layers ready for admission?', 'Read owner brand_preferences', 0), true);
+  assert.equal(hasEdge('Read owner brand_preferences', 'Aggregate brand preferences'), true);
+  assert.equal(hasEdge('Aggregate brand preferences', 'Restore one-turn prompt without transcript persistence'), true);
+  assert.equal(node('Read owner brand_preferences').parameters.dataTableId.value, 'R5wRvypXCt59BI8U');
+  assert.match(node(AGENT).parameters.text, /BRAND_PREFERENCES/);
+  assert.equal(hasEdge(AGENT, 'Catalog send-boundary status', 0), true);
+  assert.equal(hasEdge(AGENT, 'Read Chatwoot before native bot handoff', 1), true);
+  assert.match(node('Publish AI answer with specialist button').parameters.jsonBody, /title:'Порадитися з експертом',value:'human'/);
+  assert.match(node('Private AI suggestion to Chatwoot human').parameters.jsonBody, /private:true/);
+  assert.equal(crypto.createHash('sha256').update(fs.readFileSync(`${EVIDENCE}/WATCHDOG_TEST_INACTIVE.json`)).digest('hex'), WATCHDOG_SHA256);
+  assert.equal(JSON.stringify(wf).includes('Joolz'), false);
+
+  const code = node(GATE).parameters.jsCode;
+  assert.equal(node(GATE).parameters.mode, 'runOnceForAllItems');
+  assert.equal(node(GATE).credentials, undefined);
+  for (const forbidden of ['helpers.httpRequest', 'fetch(', 'http.request', 'axios', 'XMLHttpRequest', 'http://', 'https://', 'require(', 'new URL', 'import ']) {
+    assert.equal(code.includes(forbidden), false, forbidden);
+  }
+});
+
+test('regression 9: graph is intact, inactive, and the patcher is idempotent', () => {
   assert.equal(wf.active, false);
   assert.equal(wf.activeVersionId, null);
-  assert.equal(hasEdge('Catalog status (freshness gate)', 'Catalog freshness age bound'), true);
-  assert.equal(hasEdge('Catalog freshness age bound', 'Catalog layers ready for admission?'), true);
-  assert.equal(hasEdge('Catalog layers ready for admission?', 'Read owner brand_preferences', 0), true);
-  assert.equal(hasEdge('Catalog layers ready for admission?', 'Read Chatwoot before native bot handoff', 1), true);
-  assert.equal(hasEdge('Claude Haiku V3.2 — public or private', 'Catalog send-boundary status', 0), true);
-  assert.equal(hasEdge('Claude Haiku V3.2 — public or private', 'Read Chatwoot before native bot handoff', 1), true);
-  assert.equal(hasEdge('Catalog send-boundary status', 'Structured claims to re-read?'), true);
-  assert.equal(hasEdge('Structured claims to re-read?', 'Shape send claims', 0), true);
-  assert.equal(hasEdge('Structured claims to re-read?', 'Final send-time fact gate', 1), true);
-  assert.equal(hasEdge('Shape send claims', 'Split send claims'), true);
-  assert.equal(hasEdge('Split send claims', 'Catalog fact re-read'), true);
-  assert.equal(hasEdge('Catalog fact re-read', 'Final send-time fact gate'), true);
-  assert.equal(hasEdge('Final send-time fact gate', 'Fresh Chatwoot owner check before send'), true);
-  assert.equal(hasEdge('Fresh Chatwoot owner check before send', 'Only original pending bot mode may send public?'), true);
-  assert.equal(hasEdge('Only original pending bot mode may send public?', 'Publish AI answer with specialist button', 0), true);
-  assert.equal(hasEdge('Only original pending bot mode may send public?', 'Only original QA human mode may post private?', 1), true);
-  assert.equal(hasEdge('Handoff still owned by bot?', 'Chatwoot native set TEAM (no fixed agent)'), true);
-  assert.equal(hasEdge('Chatwoot native set TEAM (no fixed agent)', 'Chatwoot native handoff: pending to open'), true);
-  assert.equal(hasEdge('Buyer clicked dialogue with specialist?', 'Read Chatwoot before native bot handoff', 0), true);
-  assert.equal(hasEdge('Buyer clicked dialogue with specialist?', 'Visitor incoming only?', 1), true);
+  assert.equal(JSON.stringify(wf).includes('Catalog fresh (≤36h, all layers FRESH)?'), false);
+  for (const [src, target, index] of [
+    ['Catalog status (freshness gate)', 'Catalog freshness age bound', 0],
+    ['Catalog freshness age bound', 'Catalog layers ready for admission?', 0],
+    ['Catalog layers ready for admission?', 'Read Chatwoot before native bot handoff', 1],
+    ['Catalog send-boundary status', 'Structured claims to re-read?', 0],
+    ['Structured claims to re-read?', 'Shape send claims', 0],
+    ['Structured claims to re-read?', GATE, 1],
+    ['Shape send claims', 'Split send claims', 0],
+    ['Split send claims', 'Catalog fact re-read', 0],
+    ['Catalog fact re-read', GATE, 0],
+    [GATE, 'Fresh Chatwoot owner check before send', 0],
+    ['Fresh Chatwoot owner check before send', 'Only original pending bot mode may send public?', 0],
+    ['Only original pending bot mode may send public?', 'Publish AI answer with specialist button', 0],
+    ['Only original pending bot mode may send public?', 'Only original QA human mode may post private?', 1],
+    ['Handoff still owned by bot?', 'Chatwoot native set TEAM (no fixed agent)', 0],
+    ['Buyer clicked dialogue with specialist?', 'Read Chatwoot before native bot handoff', 0],
+  ]) assert.equal(hasEdge(src, target, index), true, `${src} -> ${target}`);
+  assert.equal(edges().some((edge) => edge.src === 'Structured catalog claims' && edge.kind === 'ai_outputParser' && edge.target === AGENT), true);
+  const parser = node('Structured catalog claims');
+  assert.deepEqual([parser.typeVersion, parser.parameters.schemaType, parser.parameters.autoFix], [1.3, 'manual', false]);
+  const http = node('Catalog fact re-read');
+  assert.equal(http.credentials.httpHeaderAuth.name, 'BabyPark Catalog Read API');
+  assert.match(http.parameters.url, /getProductPriceFact/);
+  assert.match(http.parameters.url, /getVariantPriceListFact/);
 
   const names = wf.nodes.map((item) => item.name);
   assert.equal(new Set(names).size, names.length);
-  const outgoing = new Map();
   for (const edge of edges()) {
     assert.ok(names.includes(edge.src), edge.src);
     assert.ok(names.includes(edge.target), edge.target);
-    if (!outgoing.has(edge.src)) outgoing.set(edge.src, []);
-    outgoing.get(edge.src).push(edge.target);
   }
-  const reached = new Set(['Native Chatwoot AgentBot Webhook']);
-  let grew = true;
-  while (grew) {
-    grew = false;
-    for (const name of [...reached]) {
-      for (const next of outgoing.get(name) ?? []) {
-        if (!reached.has(next)) {
-          reached.add(next);
-          grew = true;
-        }
-      }
-    }
-    for (const [src, dests] of outgoing) {
-      if (!reached.has(src) && dests.some((dest) => reached.has(dest))) {
-        reached.add(src);
-        grew = true;
-      }
-    }
-  }
-  const orphans = names.filter((name) => !reached.has(name));
-  assert.deepEqual(orphans, []);
-
-  const parser = node('Structured catalog claims');
-  assert.equal(parser.type, '@n8n/n8n-nodes-langchain.outputParserStructured');
-  assert.equal(parser.typeVersion, 1.3);
-  assert.equal(parser.parameters.schemaType, 'manual');
-  assert.equal(parser.parameters.autoFix, false);
-  assert.equal(edges().some((edge) => edge.src === parser.name && edge.kind === 'ai_outputParser' && edge.target === 'Claude Haiku V3.2 — public or private'), true);
-
-  const http = node('Catalog fact re-read');
-  assert.equal(http.type, 'n8n-nodes-base.httpRequest');
-  assert.equal(http.credentials.httpHeaderAuth.name, 'BabyPark Catalog Read API');
-  assert.equal(http.credentials.httpHeaderAuth.id, 'bpCatalogReadApiDec02');
-  assert.match(http.parameters.url, /getProductPriceFact/);
-  assert.match(http.parameters.url, /getVariantPriceListFact/);
-  assert.match(http.parameters.jsonBody, /productId/);
-
-  const code = node('Final send-time fact gate').parameters.jsCode;
-  assert.equal(node('Final send-time fact gate').parameters.mode, 'runOnceForAllItems');
-  assert.equal(node('Final send-time fact gate').credentials, undefined);
-  for (const forbidden of ['helpers.httpRequest', 'fetch(', 'http.request', 'axios', 'XMLHttpRequest', 'http://', 'https://', 'require(']) {
-    assert.equal(code.includes(forbidden), false, forbidden);
-  }
-
-  const agent = node('Claude Haiku V3.2 — public or private');
-  const system = agent.parameters.options.systemMessage;
-  assert.equal(crypto.createHash('sha256').update(system).digest('hex'), SYSTEM_MESSAGE_SHA256);
-  assert.equal(agent.parameters.hasOutputParser, true);
-  const model = node('Claude Haiku 5.5 (existing DEV credential)');
-  assert.equal(model.parameters.model.value, 'claude-haiku-5-5');
-  assert.equal(model.parameters.options.maxTokensToSample, 3072);
-  const publish = node('Publish AI answer with specialist button').parameters.jsonBody;
-  assert.match(publish, /Порадитися з експертом/);
-  assert.match(publish, /value:'human'/);
-  assert.equal(serialized.includes('Joolz'), false);
-
-  const age = node('Catalog freshness age bound');
-  assert.equal(age.parameters.includeOtherFields, true);
-  assert.equal(age.parameters.assignments.assignments[0].value, '={{ null }}');
-  assert.equal(age.parameters.assignments.assignments[1].value, 'owner-unset');
-});
-
-test('patcher is idempotent on the exported workflow', () => {
   assert.deepEqual(patchWorkflow(structuredClone(raw)), raw);
 });
 
-test('exported admission expression does not treat FRESH as an age guarantee', () => {
-  const fresh = { ok: true, catalog: catalog(HOUR), catalogMaxAgeMs: null };
-  assert.equal(evalAdmission(fresh), 'NO');
-  assert.equal(evalAdmission({ ...fresh, catalogMaxAgeMs: AGE_FIXTURE_MS }), 'YES');
-  assert.equal(evalAdmission({ ok: true, catalog: catalog(48 * HOUR), catalogMaxAgeMs: AGE_FIXTURE_MS }), 'NO');
-  assert.equal(evalAdmission({ ok: false, catalogMaxAgeMs: AGE_FIXTURE_MS }), 'NO');
-  const stale = catalog();
-  stale.layers = { ...stale.layers, commercial: { ...stale.layers.commercial, freshness_state: 'STALE' } };
-  assert.equal(evalAdmission({ ok: true, catalog: stale, catalogMaxAgeMs: AGE_FIXTURE_MS }), 'NO');
+test('regression 9: claim expressions read products[].facts', () => {
+  const output = OUTPUT_A;
+  const shape = node('Shape send claims').parameters.assignments.assignments[0].value;
+  const condition = node('Structured claims to re-read?').parameters.conditions.conditions[0].leftValue;
+  const evaluate = (expression, agentOutput) => vm.runInNewContext(expression.slice('={{ '.length, -' }}'.length), {
+    $: () => ({ first: () => ({ json: { output: agentOutput } }) }),
+  });
+  assert.deepEqual(JSON.parse(JSON.stringify(evaluate(shape, output))), [
+    { product_id: HUB.product_id, kind: 'price' },
+    { product_id: ALT.product_id, kind: 'price' },
+  ]);
+  assert.equal(evaluate(condition, output), 'YES');
+  assert.equal(evaluate(condition, { ...output, products: [{ slot: 'P1', product_id: 'x', facts: [] }] }), 'NO');
+  assert.equal(evaluate(condition, { ...output, products: [] }), 'NO');
 });
 
-test('exported gate sends the re-read 40 500 and not the model 12 000', () => {
-  const result = runExportedGate({
-    maxAgeMs: AGE_FIXTURE_MS,
-    output: { claims: [{ product_id: 'prod_1', kind: 'price' }], text: 'Ціна 12 000 грн' },
-    items: [priceResponse('prod_1', 4050000)],
-  });
-  assert.equal(result.authorized, true);
-  assert.equal(result.reason, 'SEND_FACTS_BOUND');
-  assert.equal(result.content, 'Товар prod_1: 40 500 грн.');
-  assert.equal(result.content.includes('12 000'), false);
-  assert.equal(result.facts[0].product_id, 'prod_1');
-  assert.equal(result.facts[0].min_current_minor, 4050000);
+test('regression 10: inlined §16.3 predicates agree with the merged module on C60ac vectors', () => {
+  const urls = [
+    'https://babypark.ua/product/a',
+    'https://www.babypark.ua/ua/kolyaski/joolz-hub?color=black',
+    'https://babypark.ua/a%20b',
+    'http://babypark.ua/a',
+    'https://user:pass@babypark.ua/a',
+    'https://babypark.ua/a#fragment',
+    'https://babypark.ua:444/a',
+    'https://babypark.ua/a b',
+    'https://babypark.ua/a\\b',
+    'https://babypark.ua/%0A',
+    'https://127.0.0.1/a',
+    'https://localhost/a',
+    'https://shop.local/a',
+    'https://evil.example/a',
+    'https://bad_host.example.org/a',
+    'https://-bad.example.org/a',
+    'https://bad-.example.org/a',
+    'https://evil.example.org/a',
+    'https://BabyPark.ua/a',
+    'https://babypark.ua/./a',
+    'https://babypark.ua/x/../a',
+    'https://babypark.ua/%2e%2e/a',
+    'https://babypark.ua',
+    'https://babypark.ua/кирилиця',
+    "https://babypark.ua/a?b='c'",
+    'https://babypark.ua./a',
+  ];
+  for (const url of urls) {
+    const inlined = inlinedUrl(url, 'product');
+    const merged = mergedUrl(url, 'product');
+    assert.ok(inlined === null || inlined === merged, url);
+  }
+  assert.equal(inlinedUrl('https://babypark.ua/product/a', 'product'), 'https://babypark.ua/product/a');
+  assert.equal(inlinedUrl('https://www.babypark.ua/ua/kolyaski/joolz-hub?color=black', 'product'), mergedUrl('https://www.babypark.ua/ua/kolyaski/joolz-hub?color=black', 'product'));
+  assert.equal(inlinedUrl('https://cdn.example.org/a.jpg', 'image'), null);
+
+  const texts = ['Blue', 'Blue oid:32976', 'oid-32976', 'O:8:{', 'o:8:{', 'A:1:{', 'Bl\u200Bue', 'Bl\u200Cue', 'Bl\u200Due', 'Bl\u2060ue', 'https:Blue', '//example.com', 'www.example.com', 'Blue xoid:32976', 'x'.repeat(160), 'x'.repeat(161), '  Joolz   Hub+  '];
+  for (const text of texts) assert.equal(inlinedDisplayText(text), mergedDisplayText(text), text);
+  assert.equal(inlinedDisplayText('sku123', { internalIds: ['SKU123'] }), mergedDisplayText('sku123', { internalIds: ['SKU123'] }));
 });
 
-test('exported gate does not attach product A price to product B', () => {
-  const result = runExportedGate({
-    maxAgeMs: AGE_FIXTURE_MS,
-    output: { claims: [{ product_id: 'prod_B', kind: 'price' }], text: 'prod_B коштує 40 500 грн' },
-    items: [priceResponse('prod_A', 4050000)],
-  });
-  assert.equal(result.authorized, false);
-  assert.equal(result.reason, 'CLAIM_NOT_REVERIFIED:prod_B');
-  assert.equal(result.content, safePublicFallbackUk());
-  assert.equal(result.content.includes('40 500'), false);
-  assert.equal(result.content.includes('prod_A'), false);
-});
+test('regression 11: owner age bound 93 600 000 ms is shipped and enforced at the boundary', () => {
+  const age = node('Catalog freshness age bound');
+  assert.equal(age.parameters.includeOtherFields, true);
+  assert.deepEqual(age.parameters.assignments.assignments.map((item) => [item.name, item.value]), [
+    ['catalogMaxAgeMs', 93600000],
+    ['catalogMaxAgeSource', 'owner-approved-20261203'],
+  ]);
+  assert.equal(CATALOG_MAX_AGE_MS, 24 * HOUR + (13 * 60 + 52) * 1000 + (HOUR + (46 * 60 + 8) * 1000));
+  const at = (ageMs) => ({ ok: true, catalog: catalog(ageMs) });
+  assert.equal(runA({ admission: at(CATALOG_MAX_AGE_MS), send: at(CATALOG_MAX_AGE_MS) }).authorized, true);
+  refused(runA({ admission: at(CATALOG_MAX_AGE_MS + 1), send: at(CATALOG_MAX_AGE_MS + 1) }), 'FRESHNESS_AGE_EXCEEDED');
 
-test('exported gate renders PRODUCT_NOT_IN_STOCK instead of a model availability sentence', () => {
-  const result = runExportedGate({
-    maxAgeMs: AGE_FIXTURE_MS,
-    output: { claims: [{ product_id: 'prod_1', kind: 'price' }], text: 'Товар є в наявності' },
-    items: [notInStockResponse('prod_1')],
+  const expression = node('Catalog layers ready for admission?').parameters.conditions.conditions[0].leftValue;
+  const admit = (body) => vm.runInNewContext(expression.slice('={{ '.length, -' }}'.length), {
+    $json: { ...body, catalogMaxAgeMs: age.parameters.assignments.assignments[0].value },
+    Date: { now: () => NOW, parse: Date.parse },
   });
-  assert.equal(result.authorized, true);
-  assert.equal(result.content, 'Товар prod_1: немає активних варіантів IN_STOCK (PRODUCT_NOT_IN_STOCK).');
-  assert.equal(result.content.includes('є в наявності'), false);
-});
-
-test('exported gate does not pass Ukrainian or Russian availability prose without a re-read', () => {
-  const prose = 'Цей товар є в наявності. Этот товар в наличии.';
-  const result = runExportedGate({
-    maxAgeMs: AGE_FIXTURE_MS,
-    output: prose,
-    items: [{ ok: true, catalog: catalog() }],
-  });
-  assert.equal(result.authorized, false);
-  assert.equal(result.reason, 'STRUCTURED_CLAIMS_REQUIRED');
-  assert.equal(result.content, safePublicFallbackUk());
-  assert.equal(result.content.includes(prose), false);
-  assert.equal(result.content.includes('в наличии'), false);
-  assert.equal(result.content.includes('є в наявності'), false);
-});
-
-test('exported gate rejects a missing admission snapshot', () => {
-  const result = runExportedGate({
-    maxAgeMs: AGE_FIXTURE_MS,
-    admission: { ok: false },
-    output: { claims: [{ product_id: 'prod_1', kind: 'price' }] },
-    items: [priceResponse('prod_1', 4050000)],
-  });
-  assert.equal(result.authorized, false);
-  assert.equal(result.reason, 'ADMISSION_SNAPSHOT_MISSING');
-  assert.equal(result.content, safePublicFallbackUk());
-  assert.equal(result.content.includes('40 500'), false);
-});
-
-test('exported gate does not post a private note whose price was not re-read', () => {
-  const result = runExportedGate({
-    mode: 'AGENT_INTERNAL',
-    maxAgeMs: AGE_FIXTURE_MS,
-    output: 'Уточнити: ціна 12 000 грн, повторно не звірена',
-    items: [],
-  });
-  assert.equal(result.authorized, false);
-  assert.equal(result.reason, 'STRUCTURED_CLAIMS_REQUIRED');
-  assert.equal(result.content, 'SKIP');
-  assert.equal(result.content.includes('12 000'), false);
-});
-
-test('shipped owner-unset age bound fails closed inside the exported gate', () => {
-  const result = runExportedGate({
-    maxAgeMs: null,
-    output: { claims: [{ product_id: 'prod_1', kind: 'price' }] },
-    items: [priceResponse('prod_1', 4050000)],
-  });
-  assert.equal(result.authorized, false);
-  assert.equal(result.reason, 'FRESHNESS_AGE_UNBOUND');
-  assert.equal(result.content, safePublicFallbackUk());
+  assert.equal(admit(at(CATALOG_MAX_AGE_MS)), 'YES');
+  assert.equal(admit(at(CATALOG_MAX_AGE_MS + 1)), 'NO');
+  assert.equal(admit({ ok: false }), 'NO');
 });

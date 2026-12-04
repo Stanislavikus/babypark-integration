@@ -13,12 +13,14 @@ Applies-to: unified HEAVY campaign (catalog read adapter + stock n8n seller).
 
 | Artifact | Purpose |
 |----------|---------|
-| `SELLER_TEST_INACTIVE_SEND_GATE_20261203.json` | Inactive seller workflow. Status connects to the renamed admission gate. Facts are re-read by HTTP Request. |
-| `../AI_SELLER_DYNAMIC_FACT_SEND_CONTRACT_20261203.md` | Send semantics: envelope lines only |
-| `../AI_SELLER_CATALOG_FRESHNESS_BOUNDARY_20261203.md` | `FRESH` is not an age; the age field is unset |
+| `SELLER_TEST_INACTIVE_SEND_GATE_20261203.json` | Inactive seller workflow with the §4.1 natural-consultation composer: parser schema with `[P1]`/`[P2]` markers and closed `notes`, V3.2 R2 prompt plus one format paragraph, facts re-read by HTTP Request, `catalogMaxAgeMs` 93600000. |
+| `../AI_SELLER_DYNAMIC_FACT_SEND_CONTRACT_20261203.md` | Send semantics: consultation text plus catalog-bound cards and closed phrases |
+| `../AI_SELLER_CATALOG_FRESHNESS_BOUNDARY_20261203.md` | `FRESH` is not an age; owner bound 26 h |
 | `../AI_SELLER_RESPONSE_AUTHORIZATION_OPTIONS_20261203.md` | §1 scan for this gate |
 | `../AI_SELLER_RESPONSE_AUTHORIZATION_OWNER_DECISIONS_20261203.md` | Open owner decisions |
-| `../AI_SELLER_PRE_CODE_AUTHORIZATION_RECORD_20261203.md` | What is not a pre-code GO |
+| `../AI_SELLER_PRE_CODE_AUTHORIZATION_RECORD_20261203.md` | §3 deviations, the go-ahead package, and the owner GO of 2026-12-04 |
+| `../AI_SELLER_FUNCTIONAL_ACCEPTANCE_SET_20261203.md` | §4.1 item 5 functional set for the run on inbox 10 |
+| `../AI_SELLER_COMPOSER_IMPLEMENTATION_TRACEABILITY_20261204.md` | Implementation traceability and regressions 1–11 |
 
 Regenerate seller export:
 
@@ -26,7 +28,7 @@ Regenerate seller export:
 node scripts/patch-ai-seller-send-gate-workflow.mjs <base-seller.json> docs/evidence/ai-seller-combined-candidate-20261203/SELLER_TEST_INACTIVE_SEND_GATE_20261203.json
 ```
 
-## Deployment / rollback (unchanged until owner GO)
+## Deployment / rollback (each step needs its own owner permission)
 
 Handbook target on `chatwoot-fra1-01`:
 

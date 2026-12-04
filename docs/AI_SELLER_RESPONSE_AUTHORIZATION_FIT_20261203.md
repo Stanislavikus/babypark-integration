@@ -2,7 +2,7 @@
 
 Status: EVIDENCE
 Applies-to: the send-time composition of the public consultation and private note in the inactive n8n seller workflow `bpAiSellerChatwootHandoffShadowNov23`
-Supersedes: `docs/AI_SELLER_RESPONSE_AUTHORIZATION_FIT_20261203.md` blob `2f42b87df462b3aa202709919016b69265114664` (SHA-256 `4fc67e4b8a2ceef3815e304b4a0e1cd2e00d1344c81b543db4201e862347a343`) at `fc7c851722000dfe7b9d6fa165adf5c0a4771e3c`.
+Supersedes: `docs/AI_SELLER_RESPONSE_AUTHORIZATION_FIT_20261203.md` SHA-256 `8e3835fbfba11c2ae4d69b827b82adfc0b643446eb81772a713a4712e070fe10` (approved by the owner GO of 2026-12-04), which superseded SHA-256 `4fc67e4b8a2ceef3815e304b4a0e1cd2e00d1344c81b543db4201e862347a343` at `fc7c851722000dfe7b9d6fa165adf5c0a4771e3c`. Changes after the GO: the functional set digest after the owner-directed turn 1 correction, and the wording of design step 4 and regression 10 on how `publicUrl` is carried into the Code node. Design, schema, phrases, prompt paragraph, and bound are unchanged.
 Normalization for the SHA-256 binding: UTF-8, LF line endings, single final newline.
 Governance: canonical `main` `4b21cd57b856c0384f9b53862083cc57207214ba`, Agreement blob `d145e58f250eec99f3c18f3888b4317fda005800`. Change class: composer and send gate, HEAVY (Agreement §4.1 change classes).
 
@@ -31,7 +31,7 @@ Blob OIDs on branch `feat/catalog-read-api-n8n-20261202` re-pinned onto `main` `
 ## Binding
 
 - Alternatives scan: `docs/AI_SELLER_RESPONSE_AUTHORIZATION_OPTIONS_20261203.md`, SHA-256 `78078b195a641ef627bdcdd9363f163f465e1ec5abd9843faa4d52cbfe61e04c` (refresh R3, 2026-12-03T21:53:45Z).
-- Functional acceptance set (§4.1 item 5): `docs/AI_SELLER_FUNCTIONAL_ACCEPTANCE_SET_20261203.md`, SHA-256 `eb0971a37d2e6b463dc40e05ea21dfac1be10d4261aa18384d9906b85c0fc866`.
+- Functional acceptance set (§4.1 item 5): `docs/AI_SELLER_FUNCTIONAL_ACCEPTANCE_SET_20261203.md`, SHA-256 `018ed5053a0110a6dbb56e6c618f7d73ceb4e038daea441b75a0ad0917c2a1af`.
 - Transport scan `de5913b2bbb59e46b64a6e5831038af835ef87c33ba9cb5c47c559ba477b4690` is a different decision.
 - n8n `2.49.8`, commit `62bb4c7aebe268e748cccc73cb9a4c2cd52d4524`, Sustainable Use License as recorded in the transport scan. Model node `claude-haiku-5-5` unchanged.
 - Owner direction 2026-12-03T14:52Z: keep the V3.2 R2 consultation with `[P1]`/`[P2]`, a blacklist is not proof, closed natural phrases where free text cannot be authorized, no second LLM call, one appended format paragraph, correct the Joolz and nightly-schedule statements.
@@ -97,7 +97,7 @@ Added, in this order. The first failure refuses the whole message: the existing 
 1. `lang` comes from the output (`uk`/`ru`) instead of the fixed `uk`.
 2. Every marker in `text` has exactly one `products` entry, and every entry's slot occurs in `text`.
 3. For each product, the title and URL come from `search_products` envelopes in the agent's `intermediateSteps`. The composer accepts only an envelope with `ok: true`, `operation: searchProducts`, and `catalog.generation_id` equal to the send generation, containing that `product_id`. All such envelopes must agree on title and URL. The generation is sealed, so these values equal a send-time re-read.
-4. The title passes `publicDisplayText` with that product's identifier set, and the URL passes `publicUrl(kind='product')`. Both are inlined from `src/copilot/first-line-public-safety.mjs`.
+4. The title passes `publicDisplayText` with that product's identifier set, and the URL passes `publicUrl(kind='product')`. `publicDisplayText` is inlined from `src/copilot/first-line-public-safety.mjs`. The n8n 2.49.8 Code-node context has no `URL` global (`packages/@n8n/task-runner/src/js-task-runner/js-task-runner.ts`, `getNativeVariables`), so `publicUrl(kind='product')` is carried as a stricter form: it accepts only an already canonical `https` URL on `babypark.ua` and returns the same string as the merged predicate on that subset. Anything else refuses the message.
 5. Cards are rendered from bound envelopes, using `TPL_*` value semantics and `formatUah`:
 
 | Envelope | uk | ru |
@@ -225,7 +225,7 @@ Extend `tests/unit/ai-seller-send-fact-gate.test.mjs` and `tests/unit/ai-seller-
 7. `ORDER_NEXT_STEP` without a card: refusal. Non-empty `notes` in private mode: `SKIP`.
 8. `lang: ru` renders the ru cards and phrases.
 9. The system message equals the V3.2 R2 bytes plus exactly the paragraph above. The Data Table → aggregate → prompt edge carrying `BRAND_PREFERENCES` is present. The agent error output still reaches `Read Chatwoot before native bot handoff`. The button title is `Порадитися з експертом`. The watchdog export is byte-unchanged.
-10. The inlined `publicUrl` copy matches the merged module on the C60ac product-URL vectors.
+10. On the C60ac vectors the inlined `publicDisplayText` equals the merged module, and the Code-node `publicUrl` returns either null or the merged module's result, with the canonical product URLs accepted.
 
 11. The Set node `Catalog freshness age bound` holds `catalogMaxAgeMs = 93600000` and `catalogMaxAgeSource = owner-approved-20261203`. A `sealed_at` older than 93 600 000 ms refuses, and exactly 93 600 000 ms admits.
 
@@ -242,6 +242,6 @@ Quality evidence of the V3.2 R2 consultation is reused, not re-run. The function
 | R-FORM positive form | schema `pattern` / `maxLength` | 2 | parse failure → handoff | NONE | IN PROGRESS — after pre-code GO |
 | R-HTTP no HTTP in Code | unchanged nodes | existing graph test | n/a | NONE | DONE at `13993c6` |
 | R-FRESH age bound 93 600 000 ms | `catalogAgeReady`, Set node value | 5, 11 | unset or exceeded → handoff / refusal | NONE | IN PROGRESS — after pre-code GO |
-| R-FUNC free-text acceptance | functional set `eb0971a3…` | §4.1 item 5 run on inbox 10 | FAIL → specialist or stop, fix, repeat affected turns | NONE | IN PROGRESS — after install permission |
+| R-FUNC free-text acceptance | functional set `018ed505…` | §4.1 item 5 run on inbox 10 | FAIL → specialist or stop, fix, repeat affected turns | NONE | IN PROGRESS — after install permission |
 | R-KEEP Haiku 5.5, prompt prefix, uk/ru, Joolz `all/30`, button, handoff, private note, watchdog | export | 8, 9 | n/a | NONE | IN PROGRESS — after pre-code GO |
 | R-NOLLM, R-PRIVACY | export | 9 | n/a | NONE | IN PROGRESS — after pre-code GO |

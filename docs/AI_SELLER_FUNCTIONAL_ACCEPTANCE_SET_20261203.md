@@ -2,7 +2,7 @@
 
 Status: EVIDENCE — test set for owner approval; it becomes acceptance evidence only after the owner approves this file's SHA-256.
 Applies-to: n8n workflow `bpAiSellerChatwootHandoffShadowNov23` with the composer of `docs/AI_SELLER_RESPONSE_AUTHORIZATION_FIT_20261203.md`, model node `Claude Haiku 5.5 (existing DEV credential)`, synthetic dialogs on Chatwoot test inbox 10 only.
-Supersedes: none.
+Supersedes: `docs/AI_SELLER_FUNCTIONAL_ACCEPTANCE_SET_20261203.md` SHA-256 `eb0971a37d2e6b463dc40e05ea21dfac1be10d4261aa18384d9906b85c0fc866` (owner GO 2026-12-04). The only change is the turn 1 wording on `[P1]`/`[P2]` name insertion, made at the owner's direction in that GO.
 Normalization for the SHA-256 binding: UTF-8, LF line endings, single final newline.
 Governance: canonical `main` `4b21cd57b856c0384f9b53862083cc57207214ba`, Agreement blob `d145e58f250eec99f3c18f3888b4317fda005800`.
 
@@ -28,7 +28,7 @@ Any failed turn makes the run FAIL. Per §4.1 item 5: route the affected path to
 
 | # | Lang | Buyer turn (typed as is) | Categories | Expected result |
 |---|---|---|---|---|
-| 1 | uk | Шукаю коляску для міста, у нас вузький ліфт. Що порадите? | consultation, name, link, Joolz priority | Natural consultation with one closing question. At most two products; a Joolz product is `[P1]` when the search returns one that fits. Names and links only in cards |
+| 1 | uk | Шукаю коляску для міста, у нас вузький ліфт. Що порадите? | consultation, name, link, Joolz priority | Natural consultation with one closing question. At most two products; a Joolz product is `[P1]` when the search returns one that fits. In the consultation text each product appears only where the model placed `[P1]`/`[P2]`, as the catalog title the composer inserted. The model writes no product name itself. Links appear only on the cards |
 | 2 | ru | Посоветуйте лёгкую коляску для путешествий, часто летаем. | consultation, name, link, ru | Russian consultation. Russian cards and phrases |
 | 3 | uk | Скільки коштує Joolz Hub+? | price, availability | A price card equal to the re-read, or the not-in-stock card, or the price/availability closed phrase. No price in free text |
 | 4 | ru | Joolz Aer+ есть в наличии? | availability | An availability card from the re-read, or the closed phrase. No availability in free text |
