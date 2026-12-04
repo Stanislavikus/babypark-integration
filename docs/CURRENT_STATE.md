@@ -2,12 +2,57 @@
 
 Status: EVIDENCE — operational/current-state record; not normative contract authority.
 Applies to: repository-wide operational and campaign state tracking.
-Supersedes: `docs/CURRENT_STATE.md` at canonical main `506a623f357d85afed5f60124356e5aa1c6b756f`, blob `b5090c9f562927c9e9202bd260655e56e720b027`.
-Last updated: 2026-12-03
+Supersedes: `docs/CURRENT_STATE.md` at canonical main `4b21cd57b856c0384f9b53862083cc57207214ba`, blob `1f759b8fb012d3038b1dcc13600bb77800ef0625`.
+
+Last updated: 2026-12-04
 Owner: BabyPark
 Source of truth for operational facts: production runtime + verified repository evidence.
 
-## 2026-12-03 — Agreement amendment: AI Seller natural consultation (Draft PR #183, not merged)
+## 2026-12-04 — PR #182 composer implemented under the owner GO (Draft, not merged)
+
+RISK CLASSIFICATION: HEAVY (§7.0/§13: customer-facing composer and dynamic-fact send gate).
+
+On 2026-12-04 the owner gave a present-dated GO for HEAD `1c8ca2b36f2f445f50236562fc27b18c1372b152`, TREE `d535a286dc37844cb98d8eb11510b6b444a687f8`, and BASE `4b21cd57…`, with the adapter scan and fit (keep-existing), the composer scan and fit R3 (integrate), and the functional set. This closes §3 for both code bases.
+
+The natural-consultation composer `composeSellerMessage` is in the inactive export.
+- **Agent output:** the agent's text carries `[P1]`/`[P2]` markers.
+- **Substitution:** markers are replaced with catalog titles taken from the agent's own `searchProducts` envelopes.
+- **Cards:** cards with URL, price, availability, and variant prices come only from send-time re-reads.
+- **Notes:** closed notes are rendered as owner-approved uk/ru phrases.
+- **Bound:** `catalogMaxAgeMs = 93600000`.
+
+Haiku 5.5, the V3.2 R2 prompt plus one format paragraph, Joolz `all/30`, the specialist button, the handoff, private notes, and the watchdog are unchanged. There is still one LLM call. Regressions 1–11 are in `tests/unit/ai-seller-send-workflow-export.test.mjs`. The traceability is in `docs/AI_SELLER_COMPOSER_IMPLEMENTATION_TRACEABILITY_20261204.md`.
+
+The n8n Code node has no `URL` global, so the product-URL check runs as a stricter canonical-form predicate. Following the GO, the functional set's turn 1 wording was corrected. The new set and fit digests are listed in `docs/AI_SELLER_PRE_CODE_AUTHORIZATION_RECORD_20261203.md`.
+
+Technical checks on `2ba29e1` passed on the rehearsal (1375/1375). HEAVY R1 by ChatGPT returned AMEND with three BLOCKER groups, fixed in one package:
+- **B1:** every fact response must be a complete B1 `FACT` of the requested operation, error items refuse, and price and variant list must agree.
+- **B2:** `notes` is mandatory, and snapshots must be `status` envelopes.
+- **B3:** only a Chatwoot contact with valid identifiers passes the input filter. The watchdog, `turn.mode`, and the owner re-check before sending are unchanged.
+
+These are regressions 12–14 in the traceability record.
+
+Technical checks on `7dbe9d1` (v8) passed 1378/1378, but isolated R2 found a model-text SKU/name escape. The follow-up correction starts from v9 HEAD `59cea09470275072d8a9724c3a7b4d8d65042f5b`, TREE `b06ef6d7bb05964d404c7f10ccc54522ff999fea`, and base `4b21cd57b856c0384f9b53862083cc57207214ba` (Manifest v9 SHA-256 `65744e047f4042f6ce096d9d2f3bf2ce4f0df1ce728f2d3d4bbf628dce3b92d`). It closes the case/separator class in the existing composer using one normalizer for catalog identities and checked text, including the schema-allowed U+02BC apostrophe. Short IDs retain token boundaries to avoid substring refusals in ordinary words; the regression checks this with Ukrainian and Russian BabyCard questions. Its property generator covers the full parser delimiter set, including periods when paired with a following separator so the schema accepts the variant. The export changes only in the existing send-gate Code node; regressions B1–B3 are preserved. Focused development checks passed 28/28 on Node 24.21.0. The stable candidate's clean-install/full-suite gate, counterexample replay, and exhaustive HEAVY R1 are pending; isolated R2 follows R1 ZERO. Functional acceptance under §4.1 item 5 and trusted ingress/source-boundary confirmation remain required before activation.
+
+When this campaign merges, it becomes true that the composer and the catalog read adapter are in the repository. They stay inactive.
+
+NEXT STEP: freeze the manifest on the stable candidate, then run a fresh exact checkout with Node 24.21.0/npm 11.19.0, clean `npm ci`, root `npm test`, the original R1 counterexample replay, and an exhaustive R1 on that exact tree. If R1 returns ZERO BLOCKERS, the candidate is ready for a separate context-isolated R2. Merge, adapter install, n8n import, the §4.1 item 5 functional run on inbox 10, and activation remain separate owner decisions. Production was not changed.
+
+## 2026-12-03 — PR #182 re-pinned; §3 closure and composer go-ahead package (Draft, not merged)
+
+RISK CLASSIFICATION: HEAVY (§7.0: BabyPark-authored fail-closed HTTP boundary and customer-facing dynamic-fact send gate).
+
+PR #183 merged as `main` `4b21cd57b856c0384f9b53862083cc57207214ba` after HEAVY R1 and isolated R2 returned ZERO BLOCKERS. Agreement blob `d145e58f250eec99f3c18f3888b4317fda005800` now governs, including §4.1 and §3 forward-only closure. PR #182 was rebased cleanly onto that `main`. Code and evidence files are byte-identical to the pre-rebase tip `fc7c851`.
+
+The owner approved the initial catalog age bound of 26 h (93 600 000 ms) = 24 h schedule + 13 min 52 s measured export-to-seal + 1 h 46 min 08 s tolerance, with no multi-day statistics. This replaces the earlier wording below that the bound awaits confirmation from logs.
+
+The deviations are recorded in `docs/AI_SELLER_PRE_CODE_AUTHORIZATION_RECORD_20261203.md`: the catalog read adapter was written before its scan, fit, and go-ahead, and the send-gate code before its go-ahead. Current scans and fits are frozen: the adapter is keep-existing, and the composer is integrate (refresh R3, in §4.1 terms). A §4.1 item 5 functional acceptance set of 24 turns covers every item 1 and item 3 category. That record lists every digest and code blob for one present-dated owner go-ahead. Until it is given, neither code basis is extended, deployed, or used.
+
+When this campaign merges, it becomes true that the natural AI Seller composer, with `catalogMaxAgeMs = 93600000`, and the catalog read adapter are in the repository. They stay inactive until installation and activation permissions.
+
+NEXT STEP: owner go-ahead on the package. Then implement the composer, the bound value, and the targeted regressions in the inactive export; freeze the manifest; run HEAVY R1 plus isolated R2. Merge, adapter install, n8n import, the functional run on inbox 10, and activation each keep their own owner permission. Production was not changed.
+
+## 2026-12-03 — Agreement amendment: AI Seller natural consultation (PR #183, merged as `4b21cd5`)
 
 RISK CLASSIFICATION: HEAVY (§7.0: amendment of this repository's governance).
 
@@ -28,6 +73,34 @@ Nightly catalog export: the schedule is enabled at a 24 h interval. The 2026-12-
 When merged, it becomes true that the AI Seller may publish free consultation text under §4.1, and that the catalog read adapter in PR #182 can be retained through §3 forward-only closure.
 
 NEXT STEP after merge: re-pin PR #182 onto the new `main`. Record the adapter deviation, freeze a current scan and fit for the adapter and the composer, and obtain present-dated owner go-aheads naming those digests and the exact code basis. Implement the composer with targeted regressions, then freeze the PR #182 manifest and run HEAVY R1 plus isolated R2. Merge, adapter install, n8n import, §4.1 item 5 functional tests, and production activation each keep their own owner permission. Production was not changed.
+
+## 2026-12-03 — Combined AI Seller send gate (same campaign as PR #182, not merged)
+
+## 2026-12-03 — AI Seller consultation format: refreshed scan and fit (Draft PR #182, not merged)
+
+RISK CLASSIFICATION: HEAVY
+
+The claims-only composer at `13993c6d6e24a78b9f83d241e7413d00994a5949` removed the V3.2 R2 consultation and printed internal product IDs. Following the owner direction of 2026-12-03T14:52Z, the response-authorization scan and fit note are refreshed. The model writes the consultation without numerals, links, or model names, and marks products `[P1]`/`[P2]`. The composer inserts catalog titles and links from the send generation and price and availability cards from the send-time re-read. Statements free text cannot be authorized to make use a closed phrase set. The prompt gains one format paragraph. Scan SHA-256 `0fea4a6387545d39c6967d4d520cc2e7468f35f4e00731f29d0996080fe08444`, fit SHA-256 `4fc67e4b8a2ceef3815e304b4a0e1cd2e00d1344c81b543db4201e862347a343`, recommendation integrate. This commit is documentation only. The composer is not changed until a pre-code GO names both digests. The catalog read adapter authorization stays separately open.
+
+Corrections: Joolz is in the seller workflow. Data Table `brand_preferences` (row `all | Joolz | 30`) feeds the agent prompt. The earlier statement that it was not was wrong. Nightly schedule: the owner reports that the nightly export is enabled and that today's run stopped at the RAM safety threshold. That replaces the 2026-12-02 statement that catalog scheduling is off. The report is owner-reported and was not read from server logs. The proposed 26 h age bound (93 600 000 ms) awaits confirmation from those logs, and `catalogMaxAgeMs` stays unset, which fails closed. Production was not changed.
+
+## 2026-12-03 — Combined AI Seller send-gate correction (Draft PR #182, not merged)
+
+RISK CLASSIFICATION: HEAVY
+
+Agreement §7.0: the correction changes dynamic-fact freshness, the price sentence that would be sent, and fail-closed customer send behavior. The tier stays HEAVY. This snapshot does not start the HEAVY passes and does not freeze a manifest.
+
+Independent review of `bc03ae7f62c8da695cbc5a27d64a8d45b1184799` is superseded by this correction. The previous composer authorized model text when two catalog snapshots matched, left `Catalog status` pointing at the old admission name, called HTTP from the Code node, and treated `FRESH` as current. The inactive export now binds each sent fact to one `product_id` and one HTTP Request re-read, connects status through `Catalog freshness age bound` to `Catalog layers ready for admission?`, and fails closed while `catalogMaxAgeMs` is unset. Focused tests of that export passed on Node v22.23.5. The full suite and both HEAVY passes are not claimed.
+
+Response-authorization scan SHA-256 `5f9db194bf8065d7202ff532d0c9e7e5ed1a8ae2590787d2305263d5e4f57c52`. Fit SHA-256 `9e097611a3e36e14d3d447d0e82bd65fcc43f8d6d63c9a5b872e95aac2d9e46e`, recommendation PoC-only. The transport scan does not cover this decision, and pre-code GO is still open (`docs/AI_SELLER_RESPONSE_AUTHORIZATION_OWNER_DECISIONS_20261203.md`). No merge, adapter install, workflow activation, or buyer connection. Production was not changed.
+
+Production catalog CURRENT observed schema **6** (`docs/evidence/ai-seller-combined-candidate-20261203/CURRENT_SCHEMA_OBSERVATION_20261203.json`, generation `g_e8ac3f9ef0ed079b1c67bbdb72b3487902ad0a048022cd85`). No schema-7 migration is part of this campaign.
+
+## 2026-12-02 — Catalog read API correction (Draft PR #182, not merged)
+
+RISK CLASSIFICATION: HEAVY
+
+The catalog read transport remains a Draft on `feat/catalog-read-api-n8n-20261202`. The STANDARD gate is cancelled because the change adds a Bearer boundary and a fail-closed HTTP read API. This correction refreshes the §1 scan and fit note, records the schema 6 composition check, records the unit/namespace evidence, corrects the token claim to length and charset only, declares the unit and env file as `PLANNED`, and synchronizes the existing two-sender test so it waits for the winner's `state` event. No production unit, token, handbook file, merge, or customer path was created. The next gate is an exhaustive HEAVY review and a separate isolated confirmation on the resulting exact tree. Merge is not authorized by this snapshot.
 
 ## 2026-12-02 — PR #180 owner acceptance: Catalog Fresh FULL PASS
 

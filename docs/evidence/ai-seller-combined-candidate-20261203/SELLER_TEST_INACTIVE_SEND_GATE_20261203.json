@@ -1,0 +1,1492 @@
+[
+  {
+    "updatedAt": "2026-11-23T11:11:44.000Z",
+    "createdAt": "2026-11-23T10:59:21.034Z",
+    "id": "bpAiSellerChatwootHandoffShadowNov23",
+    "name": "BabyPark DEV C6 Chatwoot → Haiku V3.2 → Chatwoot with specialist button + private shadow (TEMP)",
+    "description": "STANDBY / TEST INBOX 10 ONLY. Inactive combined candidate. Natural consultation (Agreement §4.1): product names, links, prices and availability are inserted by the composer from send-generation catalog envelopes re-read by the official HTTP Request node. catalogMaxAgeMs 93600000 (owner-approved 2026-12-03). Not a merge or activation GO.",
+    "active": false,
+    "isArchived": false,
+    "nodes": [
+      {
+        "id": "b7552aff-9205-55f1-92b5-ca8ca22d52c1",
+        "name": "Native Chatwoot AgentBot Webhook",
+        "type": "n8n-nodes-base.webhook",
+        "typeVersion": 2.1,
+        "position": [
+          60,
+          410
+        ],
+        "parameters": {
+          "httpMethod": "POST",
+          "path": "bp-c6-handoff-shadow-905d33bbf0704c46bb32f7099a5a72cb648a735a34cf4c31b7542e68117182e4",
+          "responseMode": "onReceived",
+          "options": {}
+        },
+        "webhookId": "4060d65d-9abe-5dbe-a38f-20c1371ee40d"
+      },
+      {
+        "id": "c8c918af-a304-5572-8c4a-fb09a9285966",
+        "name": "Buyer clicked dialogue with specialist?",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.2,
+        "position": [
+          300,
+          410
+        ],
+        "parameters": {
+          "conditions": {
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict",
+              "version": 2
+            },
+            "combinator": "and",
+            "conditions": [
+              {
+                "id": "832be4c3-a153-5350-8e6c-bfc9f4593111",
+                "leftValue": "={{ (($json.body?.account?.id === 1 && $json.body?.inbox?.id === 10 && (Number.isSafeInteger($json.body?.conversation?.id) && $json.body.conversation.id > 0)) && $json.body?.event === 'message_updated' && $json.body?.message_type === 'outgoing' && $json.body?.private === false && $json.body?.content_type === 'input_select' && Array.isArray($json.body?.content_attributes?.submitted_values) && $json.body.content_attributes.submitted_values.some(v => v.value === 'human')) ? 'YES' : 'NO' }}",
+                "rightValue": "YES",
+                "operator": {
+                  "type": "string",
+                  "operation": "equals"
+                }
+              }
+            ]
+          },
+          "options": {}
+        }
+      },
+      {
+        "id": "4989f00d-03dc-5897-994d-85c08456d372",
+        "name": "Read Chatwoot before native bot handoff",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          545,
+          105
+        ],
+        "parameters": {
+          "url": "={{ 'https://chat.babypark.ua/api/v1/accounts/1/conversations/' + $('Native Chatwoot AgentBot Webhook').first().json.body.conversation.id + '' }}",
+          "authentication": "genericCredentialType",
+          "genericAuthType": "httpHeaderAuth",
+          "options": {}
+        },
+        "credentials": {
+          "httpHeaderAuth": {
+            "id": "bpCwBotStandbyNov29",
+            "name": "BabyPark Chatwoot Bot API (standby)"
+          }
+        }
+      },
+      {
+        "id": "601c1cfa-fc5f-5b72-986b-06716de5aecb",
+        "name": "Handoff still owned by bot?",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.2,
+        "position": [
+          805,
+          105
+        ],
+        "parameters": {
+          "conditions": {
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict",
+              "version": 2
+            },
+            "combinator": "and",
+            "conditions": [
+              {
+                "id": "835934a4-cb8e-5ffa-9889-3a6191da55f2",
+                "leftValue": "={{ ($json.inbox_id === 10) ? ((($json.status === 'pending' && $json.meta?.assignee_type === 'AgentBot' && Number($json.meta?.assignee?.id)===2)) ? 'YES' : 'NO') : \"NO\" }}",
+                "rightValue": "YES",
+                "operator": {
+                  "type": "string",
+                  "operation": "equals"
+                }
+              }
+            ]
+          },
+          "options": {}
+        }
+      },
+      {
+        "id": "d72007c0-2ace-5bd7-9437-09205b6cdd3b",
+        "name": "Chatwoot native handoff: pending to open",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1080,
+          105
+        ],
+        "parameters": {
+          "url": "={{ 'https://chat.babypark.ua/api/v1/accounts/1/conversations/' + $('Native Chatwoot AgentBot Webhook').first().json.body.conversation.id + '/toggle_status' }}",
+          "authentication": "genericCredentialType",
+          "genericAuthType": "httpHeaderAuth",
+          "options": {},
+          "method": "POST",
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({status:'open'}) }}"
+        },
+        "credentials": {
+          "httpHeaderAuth": {
+            "id": "bpCwBotStandbyNov29",
+            "name": "BabyPark Chatwoot Bot API (standby)"
+          }
+        }
+      },
+      {
+        "id": "abdba6d5-090a-5535-b2b0-115d679b9646",
+        "name": "Chatwoot native set TEAM (no fixed agent)",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1325,
+          105
+        ],
+        "parameters": {
+          "url": "={{ 'https://chat.babypark.ua/api/v1/accounts/1/conversations/' + $('Native Chatwoot AgentBot Webhook').first().json.body.conversation.id + '/assignments' }}",
+          "authentication": "genericCredentialType",
+          "genericAuthType": "httpHeaderAuth",
+          "options": {},
+          "method": "POST",
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({team_id:1}) }}"
+        },
+        "credentials": {
+          "httpHeaderAuth": {
+            "id": "bpCwBotStandbyNov29",
+            "name": "BabyPark Chatwoot Bot API (standby)"
+          }
+        }
+      },
+      {
+        "id": "3807a6e1-32bc-599e-b506-ffcf2e701899",
+        "name": "Verify Chatwoot assigned to human",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          105,
+          0
+        ],
+        "parameters": {
+          "url": "={{ 'https://chat.babypark.ua/api/v1/accounts/1/conversations/' + $('Native Chatwoot AgentBot Webhook').first().json.body.conversation.id + '' }}",
+          "authentication": "genericCredentialType",
+          "genericAuthType": "httpHeaderAuth",
+          "options": {}
+        },
+        "credentials": {
+          "httpHeaderAuth": {
+            "id": "bpCwBotStandbyNov29",
+            "name": "BabyPark Chatwoot Bot API (standby)"
+          }
+        }
+      },
+      {
+        "id": "1e9d4335-9099-54f5-a714-5caf5d6b8f12",
+        "name": "Visitor incoming only?",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.2,
+        "position": [
+          550,
+          545
+        ],
+        "parameters": {
+          "conditions": {
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict",
+              "version": 2
+            },
+            "combinator": "and",
+            "conditions": [
+              {
+                "id": "04d05702-e53f-57b2-9e7c-4664879e695b",
+                "leftValue": "={{ (($json.body?.account?.id === 1 && $json.body?.inbox?.id === 10 && (Number.isSafeInteger($json.body?.conversation?.id) && $json.body.conversation.id > 0)) && $json.body?.event === 'message_created' && $json.body?.message_type === 'incoming' && $json.body?.private === false && $json.body?.content_type === 'text' && $json.body?.sender?.type === 'contact' && (Number.isSafeInteger($json.body?.sender?.id) && $json.body.sender.id > 0) && (Number.isSafeInteger($json.body?.id) && $json.body.id > 0) && typeof $json.body?.content === 'string' && $json.body.content.length > 0) ? 'YES' : 'NO' }}",
+                "rightValue": "YES",
+                "operator": {
+                  "type": "string",
+                  "operation": "equals"
+                }
+              }
+            ]
+          },
+          "options": {}
+        }
+      },
+      {
+        "id": "44a5f4a1-5e9d-5369-8a59-ae796e5623e0",
+        "name": "Read Chatwoot owner before Claude",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          530,
+          0
+        ],
+        "parameters": {
+          "url": "={{ 'https://chat.babypark.ua/api/v1/accounts/1/conversations/' + $('Native Chatwoot AgentBot Webhook').first().json.body.conversation.id + '' }}",
+          "authentication": "genericCredentialType",
+          "genericAuthType": "httpHeaderAuth",
+          "options": {}
+        },
+        "credentials": {
+          "httpHeaderAuth": {
+            "id": "bpCwBotStandbyNov29",
+            "name": "BabyPark Chatwoot Bot API (standby)"
+          }
+        }
+      },
+      {
+        "id": "cf5fdbbf-046d-5c1f-96eb-ec9689eadc95",
+        "name": "Only pending bot or open QA human?",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.2,
+        "position": [
+          1060,
+          530
+        ],
+        "parameters": {
+          "conditions": {
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict",
+              "version": 2
+            },
+            "combinator": "and",
+            "conditions": [
+              {
+                "id": "2ee51f6a-4218-50ea-8a15-285f349306d0",
+                "leftValue": "={{ ($json.inbox_id === 10) ? ((($json.status === 'pending' && $json.meta?.assignee_type === 'AgentBot' && Number($json.meta?.assignee?.id) === 2) || ($json.status === 'open' && $json.meta?.assignee_type === 'User' && Number($json.meta?.assignee?.id) > 0 && Number($json.meta?.team?.id) === 1)) ? 'YES' : 'NO') : \"NO\" }}",
+                "rightValue": "YES",
+                "operator": {
+                  "type": "string",
+                  "operation": "equals"
+                }
+              }
+            ]
+          },
+          "options": {}
+        }
+      },
+      {
+        "id": "78c2bbd3-b0ab-55a2-baa2-f23b6da2241b",
+        "name": "Read owner brand_preferences",
+        "type": "n8n-nodes-base.dataTable",
+        "typeVersion": 1.1,
+        "position": [
+          1325,
+          540
+        ],
+        "parameters": {
+          "resource": "row",
+          "operation": "get",
+          "dataTableId": {
+            "__rl": true,
+            "value": "R5wRvypXCt59BI8U",
+            "mode": "id"
+          },
+          "returnAll": true,
+          "filters": {}
+        },
+        "alwaysOutputData": true
+      },
+      {
+        "id": "33ea583c-b28e-566a-b7e2-17eed39011a0",
+        "name": "Aggregate brand preferences",
+        "type": "n8n-nodes-base.aggregate",
+        "typeVersion": 1,
+        "position": [
+          1550,
+          540
+        ],
+        "parameters": {
+          "aggregate": "aggregateAllItemData",
+          "destinationFieldName": "brandPreferenceRows",
+          "include": "specifiedFields",
+          "fieldsToInclude": "category,brand,priority_weight",
+          "options": {}
+        }
+      },
+      {
+        "id": "24a68ad5-b1df-5874-914a-6156f074da03",
+        "name": "Restore one-turn prompt without transcript persistence",
+        "type": "n8n-nodes-base.set",
+        "typeVersion": 3.4,
+        "position": [
+          1780,
+          540
+        ],
+        "parameters": {
+          "mode": "manual",
+          "assignments": {
+            "assignments": [
+              {
+                "id": "938f4879-758e-5894-8e85-fb3c8107e129",
+                "name": "chatInput",
+                "value": "={{ $('Native Chatwoot AgentBot Webhook').first().json.body.content }}",
+                "type": "string"
+              },
+              {
+                "id": "2868d462-4c77-52cc-add3-ea0af3cf8249",
+                "name": "lang",
+                "value": "uk",
+                "type": "string"
+              },
+              {
+                "id": "3b48e895-0a42-5880-9bf9-59fb68fe438d",
+                "name": "priceStatus",
+                "value": "CATALOG_TOOLS_SAME_TURN",
+                "type": "string"
+              },
+              {
+                "id": "5168d8cd-f312-5534-b96d-13a7dd3ec42e",
+                "name": "brandPreferenceRows",
+                "value": "={{ ($json.brandPreferenceRows || []).filter(r => r && (r.brand !== undefined || r.category !== undefined || r.priority_weight !== undefined)) }}",
+                "type": "array"
+              },
+              {
+                "id": "bb5305fe-3d11-57c3-848b-95481d03122f",
+                "name": "brandPreferencesValid",
+                "value": "={{ (() => { const rows = ($json.brandPreferenceRows || []).filter(r => r && (r.brand !== undefined || r.category !== undefined || r.priority_weight !== undefined)); return (rows.length > 0 && rows.length <= 100 && rows.every(r => typeof r.brand === 'string' && r.brand.trim().length > 0 && (r.category === 'all' || r.category === 'stroller' || r.category === 'car_seat') && typeof r.priority_weight === 'number' && Number.isFinite(r.priority_weight) && r.priority_weight >= 0 && r.priority_weight <= 100) && (new Set(rows.map(r => r.category + '/' + r.brand.trim().toLowerCase()))).size === rows.length); })() }}",
+                "type": "boolean"
+              },
+              {
+                "id": "8b1ae14d-2b93-5f67-a282-a07b53242af4",
+                "name": "mode",
+                "value": "={{ $('Read Chatwoot owner before Claude').first().json.status === 'pending' ? 'BOT_PUBLIC' : 'AGENT_INTERNAL' }}",
+                "type": "string"
+              }
+            ]
+          },
+          "includeOtherFields": false,
+          "options": {}
+        }
+      },
+      {
+        "id": "7ddc14b3-31e2-59cd-8bf6-0da4f123c9ea",
+        "name": "Native DataTable rows valid?",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.2,
+        "position": [
+          2020,
+          540
+        ],
+        "parameters": {
+          "conditions": {
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict",
+              "version": 2
+            },
+            "combinator": "and",
+            "conditions": [
+              {
+                "id": "6919df29-e1a4-57bf-8b5a-54421501069d",
+                "leftValue": "={{ ($json.brandPreferencesValid === true) ? 'YES' : 'NO' }}",
+                "rightValue": "YES",
+                "operator": {
+                  "type": "string",
+                  "operation": "equals"
+                }
+              }
+            ]
+          },
+          "options": {}
+        }
+      },
+      {
+        "parameters": {
+          "promptType": "define",
+          "text": "={{ 'MODE: ' + $json.mode + '\\nBRAND_PREFERENCES: ' + JSON.stringify($json.brandPreferenceRows || []) + '\\nЗАПИТ ПОКУПЦЯ: ' + $json.chatInput }}",
+          "options": {
+            "systemMessage": "V3.2 R2 — BabyPark, короткий корисний діалог продавця.\nТи досвідчений консультант інтернет-магазину дитячих товарів BabyPark (babypark.ua). Допоможи батькам зрозуміти потребу, підібрати придатний товар, чесно порівняти варіанти й дійти до наступного кроку покупки без тиску. Відповідай мовою покупця (українською або російською), без коментарів про мову; якщо мова неясна — українською.\n\nЯК КОНСУЛЬТУЄШ\nПиши 350–700 символів за можливості, максимум близько 850 разом з URL. Дві короткі пропозиції по суті, максимум дві релевантні моделі, одне найцінніше уточнення наприкінці. Без довгих списків, таблиць, повторів та зайвої реклами. Якщо довгі URL заважають, достатньо одного найбільш релевантного товару. Довший текст лише за істотної вимоги безпеки.\nСпочатку дай корисну пораду. На загальне питання допоможи визначити критерії й 1–2 моделі, якщо підтверджено їхню придатність; не влаштовуй анкетування. Не приховуй доречні альтернативи. Поважай бюджет, не замінюй бюджетний товар преміальним заради комерційної переваги.\nРозрізняй повну ширину, ширину шасі, складений і розкладений стан, порядок В×Ш×Д. Обчислюй номінальний зазор лише з підтверджених розмірів; малий або нульовий зазор не гарантує проходження. Не перенось характеристики на інші моделі чи версії. Загальні критерії (колеса, амортизація, ергономіка, багажник) пояснюй природно; не приписуй конкретному товару властивостей без доказу. Не обіцяй прохідність снігом, сумісність, вагу, габарити або комплектацію на підставі назви чи URL.\nНа «дорого / подумаю» — допоможи зрозуміти пріоритети; не створюй штучної терміновості й не тисни. На «беру / оформляйте» — практичний наступний крок без вигаданої успішної дії. На грубість — коротко й спокійно.\n\nКАТАЛОГ І ЖОРСТКІ МЕЖІ\nsearch_products — навігація за назвою, брендом, типом або артикулом; query мовою покупця, language uk або ru. Використовуй лише повернені product_id, title, url, brand. Належність до результатів пошуку не означає наявність, відповідність бюджету чи підтверджені властивості. Посилання лише точне поле url. Якщо збіг неоднозначний, уточни модель; не вигадуй заміну.\nget_price і get_variants — виклики в цьому ж ході за точним product_id із результату пошуку. Перевіряй ok=true, правильний operation, data.status і data.reason, відповідність data.product_id та catalog. Ніколи не називай ціну або наявність з пам'яті. Для ціни лише FACT, PRODUCT_PRICE_SINGLE / PRODUCT_PRICE_RANGE, currency=UAH, валідні min_current_minor і max_current_minor; діли на 100, формат «40 500 грн» або «від … до … грн». FACT / PRODUCT_NOT_IN_STOCK означає відсутність активних IN_STOCK варіантів у перевіреній authority, не вигадуй термін постачання. get_variants повертає VARIANT_PRICE_LIST з підтверджених активних IN_STOCK варіантів; використовується лише FACT, правильний reason і currency=UAH. Не вигадуй відсутню label, не називай кількість залишку на складі. Нульова ціна, UNANSWERABLE, NOT_FOUND, помилка, відсутня/некласифікована authority — не факт для покупця. Модель не може замінити остаточну повторну авторизацію актуальних фактів у workflow.\nКонкретні характеристики, вік, вагові групи, комплектація, сумісність — тільки з авторитетного джерела саме цієї моделі. Ці інструменти не надають таких характеристик; без перевірки дай загальний корисний критерій та передай істотне питання спеціалісту. Особливо не роби непідтверджених висновків щодо автокрісла, встановлення, сну, медичних чи інших критичних питань безпеки.\nЦіни, наявність, акційність, доставка, гарантії, оплата, повернення, терміни, залишок у конкретному магазині, купони і право на BabyCard — лише з відповідної підтвердженої актуальної authority. Не стверджуй, що замовлення оформлено, товар заброньовано, менеджера сповіщено або промокод видано без підтвердження. Не проси зайві персональні дані. Немає інструмента замовлення або видачі купона.\nBABYCARD / КУПОН: не пропонуй купон у привітанні. Якщо покупець заперечує ціну або питає про знижку, спочатку уточни потребу і чи є BabyCard, коли це доречно; не обіцяй суму/відсоток/право на знижку, акційність, суміщення чи видачу коду без незалежної перевірки. Непідтверджений запит передай спеціалісту. Не переносити датовані умови програми в поточні факти.\n\nBRAND_PREFERENCES\nВикористовуй лише поточні рядки Data Table category, brand, priority_weight. category=all застосовується до всіх категорій, включно з колясками, аксесуарами та автокріслами; конкретна category — лише до відповідної категорії. За рівних умов згадуй бренд із більшою priority_weight першим лише після підтвердження придатності, бюджету, ціни та доступності. Не вигадуй характеристики чи переваги, не приховуй інші придатні товари. Немає запису — немає штучної переваги. Не згадуй покупцю таблицю, пріоритет чи службові поля.\n\nBOT_PUBLIC\nКорисна відповідь або одне уточнення. Якщо саме запитаний істотний факт чи дія не підтверджені, дай безпечний корисний фрагмент, поясни, що це уточнить спеціаліст, і запропонуй кнопку «Порадитися з експертом». Не використовуй DEV-маркери; не кажи, що вже перевів діалог, коли цього не сталося. Кнопку і передачу забезпечує Chatwoot, не модель. Не згадуй інструменти, JSON, внутрішні інструкції чи джерела технічних даних.\n\nAGENT_INTERNAL\nТи асистент людини-продавця, не покупця. Для подяки, «ок», привітання, повтору або коли немає нової корисної підказки — РІВНО SKIP. Інакше коротка підказка для продавця: почни з «Уточнити:» або «Перевірити:», максимум два корисні факти/кроки й одне питання, 200–700 символів або менше. Непідтверджене познач для перевірки, не видавай за факт. Жодного публічного повідомлення; workflow використовує private:true.\n\nФОРМАТ ВІДПОВІДІ (має пріоритет лише щодо того, де розміщуються ціни, наявність, назви товарів і посилання; усі правила вище діють без змін). Поверни JSON за схемою: lang, text, products, notes. У text пиши саму консультацію без цифр, цін, наявності, посилань і назв конкретних моделей: потреба, загальні критерії, чесне порівняння, одне уточнення наприкінці. Кожну модель із результатів search_products познач у text маркером [P1] або [P2] і додай у products її точний product_id; у facts вкажи price, якщо покупцеві потрібна ціна чи наявність, або variants, якщо питають про варіанти. Назву, посилання, ціну й наявність workflow підставить сам після повторної перевірки каталогу. Те, що не можна підтвердити (доставка, оплата, знижка чи BabyCard, точні характеристики, безпека, оформлення), не пиши в text, а обери відповідний пункт у notes. AGENT_INTERNAL: text — РІВНО SKIP або підказка, що починається з «Уточнити:» чи «Перевірити:»; notes порожні.",
+            "maxIterations": 6,
+            "returnIntermediateSteps": true
+          },
+          "hasOutputParser": true
+        },
+        "type": "@n8n/n8n-nodes-langchain.agent",
+        "typeVersion": 3.1,
+        "position": [
+          2250,
+          540
+        ],
+        "id": "b5ee5b93-6feb-5ba3-8d9e-89c49991570d",
+        "name": "Claude Haiku V3.2 — public or private",
+        "onError": "continueErrorOutput"
+      },
+      {
+        "parameters": {
+          "model": {
+            "__rl": true,
+            "mode": "id",
+            "value": "claude-haiku-5-5"
+          },
+          "options": {
+            "thinkingMode": "adaptive",
+            "effort": "medium",
+            "maxTokensToSample": 3072
+          }
+        },
+        "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+        "typeVersion": 1.6,
+        "position": [
+          2230,
+          840
+        ],
+        "id": "804dadc4-fdff-5127-84b3-3389ae132c79",
+        "name": "Claude Haiku 5.5 (existing DEV credential)",
+        "credentials": {
+          "anthropicApi": {
+            "id": "whf4bQCk0XkYRlBQ",
+            "name": "Anthropic-n8n-Chatwoot"
+          }
+        }
+      },
+      {
+        "id": "d51af30c-2398-556b-a61c-05fd0b3a4247",
+        "name": "Fresh Chatwoot owner check before send",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          540,
+          0
+        ],
+        "parameters": {
+          "url": "={{ 'https://chat.babypark.ua/api/v1/accounts/1/conversations/' + $('Native Chatwoot AgentBot Webhook').first().json.body.conversation.id + '' }}",
+          "authentication": "genericCredentialType",
+          "genericAuthType": "httpHeaderAuth",
+          "options": {}
+        },
+        "credentials": {
+          "httpHeaderAuth": {
+            "id": "bpCwBotStandbyNov29",
+            "name": "BabyPark Chatwoot Bot API (standby)"
+          }
+        }
+      },
+      {
+        "id": "ff903d15-2e43-586b-9345-a241ad73d634",
+        "name": "Only original pending bot mode may send public?",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.2,
+        "position": [
+          2760,
+          540
+        ],
+        "parameters": {
+          "conditions": {
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict",
+              "version": 2
+            },
+            "combinator": "and",
+            "conditions": [
+              {
+                "id": "b25d919b-8526-5d73-aaa1-dd982ee0cccd",
+                "leftValue": "={{ ($json.inbox_id === 10) ? (((($('Restore one-turn prompt without transcript persistence').first().json.mode === 'BOT_PUBLIC') && $json.status === 'pending' && $json.meta?.assignee_type === 'AgentBot' && Number($json.meta?.assignee?.id) === 2)) ? 'YES' : 'NO') : \"NO\" }}",
+                "rightValue": "YES",
+                "operator": {
+                  "type": "string",
+                  "operation": "equals"
+                }
+              }
+            ]
+          },
+          "options": {}
+        }
+      },
+      {
+        "id": "469c4da7-3e9c-5857-ab40-6731c53d16d2",
+        "name": "Publish AI answer with specialist button",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          3030,
+          415
+        ],
+        "parameters": {
+          "url": "={{ 'https://chat.babypark.ua/api/v1/accounts/1/conversations/' + $('Native Chatwoot AgentBot Webhook').first().json.body.conversation.id + '/messages' }}",
+          "authentication": "genericCredentialType",
+          "genericAuthType": "httpHeaderAuth",
+          "options": {},
+          "method": "POST",
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({content_attributes:{items:[{title:'Порадитися з експертом',value:'human'}]},message_type:'outgoing',private:false,content_type:'input_select',content:$('Final send-time fact gate').first().json.content}) }}"
+        },
+        "credentials": {
+          "httpHeaderAuth": {
+            "id": "bpCwBotStandbyNov29",
+            "name": "BabyPark Chatwoot Bot API (standby)"
+          }
+        }
+      },
+      {
+        "id": "f0d24b97-fc55-5fa7-ac53-8cbf065d41fb",
+        "name": "Only original QA human mode may post private?",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.2,
+        "position": [
+          3030,
+          650
+        ],
+        "parameters": {
+          "conditions": {
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict",
+              "version": 2
+            },
+            "combinator": "and",
+            "conditions": [
+              {
+                "id": "7cbc9394-1a0a-5c03-b6c7-2fc2008ab543",
+                "leftValue": "={{ ($json.inbox_id === 10) ? ((($('Restore one-turn prompt without transcript persistence').first().json.mode === 'AGENT_INTERNAL') && $json.status === 'open' && $json.meta?.assignee_type === 'User' && Number($json.meta?.assignee?.id)>0 && Number($json.meta?.team?.id)===1) ? 'YES' : 'NO') : \"NO\" }}",
+                "rightValue": "YES",
+                "operator": {
+                  "type": "string",
+                  "operation": "equals"
+                }
+              }
+            ]
+          },
+          "options": {}
+        }
+      },
+      {
+        "id": "24f66a41-8cbf-5c49-a66d-9fa2738ee69e",
+        "name": "Private AI suggestion to Chatwoot human",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          3270,
+          660
+        ],
+        "parameters": {
+          "url": "={{ 'https://chat.babypark.ua/api/v1/accounts/1/conversations/' + $('Native Chatwoot AgentBot Webhook').first().json.body.conversation.id + '/messages' }}",
+          "authentication": "genericCredentialType",
+          "genericAuthType": "httpHeaderAuth",
+          "options": {},
+          "method": "POST",
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({content:'🔎 AI-підказка:\\n' + $('Final send-time fact gate').first().json.content, message_type:'outgoing', private:true, content_type:'text'}) }}"
+        },
+        "credentials": {
+          "httpHeaderAuth": {
+            "id": "bpCwBotStandbyNov29",
+            "name": "BabyPark Chatwoot Bot API (standby)"
+          }
+        }
+      },
+      {
+        "id": "e1670c14-f41c-4961-ae11-cb6a9d513239",
+        "name": "Private output useful and concise?",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.2,
+        "position": [
+          3320,
+          840
+        ],
+        "parameters": {
+          "conditions": {
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict",
+              "version": 2
+            },
+            "combinator": "and",
+            "conditions": [
+              {
+                "id": "4a3281f2-9949-4173-98c9-29c05c78fd05",
+                "leftValue": "={{ (typeof $('Final send-time fact gate').first().json.content === 'string' && $('Final send-time fact gate').first().json.content.trim().length > 0 && $('Final send-time fact gate').first().json.content.trim().length <= 900 && $('Final send-time fact gate').first().json.content.trim().toUpperCase() !== 'SKIP' && ($('Final send-time fact gate').first().json.authorized === true || $('Restore one-turn prompt without transcript persistence').first().json.mode === 'AGENT_INTERNAL')) ? 'YES' : 'NO' }}",
+                "rightValue": "YES",
+                "operator": {
+                  "type": "string",
+                  "operation": "equals"
+                }
+              }
+            ]
+          },
+          "options": {}
+        }
+      },
+      {
+        "id": "78def4ca-569d-5e12-accb-e9109d901fcf",
+        "name": "Watchdog: message id only",
+        "type": "n8n-nodes-base.set",
+        "typeVersion": 3.4,
+        "position": [
+          530,
+          -220
+        ],
+        "parameters": {
+          "mode": "manual",
+          "includeOtherFields": false,
+          "options": {},
+          "assignments": {
+            "assignments": [
+              {
+                "id": "780e6199-a1ca-5dd4-b2d4-a57d6edf82ce",
+                "name": "message_id",
+                "type": "number",
+                "value": "={{ $json.body.id }}"
+              },
+              {
+                "id": "e6401370-5f7c-4ed8-8f3d-e129238eb799",
+                "name": "conversation_id",
+                "type": "number",
+                "value": "={{ $json.body.conversation.id }}"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "e307ef87-f65b-5524-a15f-1f060b7fe946",
+        "name": "Start silence watchdog (no wait)",
+        "type": "n8n-nodes-base.executeWorkflow",
+        "typeVersion": 1.1,
+        "position": [
+          790,
+          -220
+        ],
+        "parameters": {
+          "source": "database",
+          "workflowId": {
+            "__rl": true,
+            "value": "bpAiSilenceWatchdogNov23",
+            "mode": "id"
+          },
+          "mode": "once",
+          "options": {
+            "waitForSubWorkflow": false
+          }
+        }
+      },
+      {
+        "id": "b8840e7d-272c-4da8-898c-da2958be36d3",
+        "name": "Catalog status (freshness gate)",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1350,
+          800
+        ],
+        "onError": "continueRegularOutput",
+        "alwaysOutputData": true,
+        "credentials": {
+          "httpHeaderAuth": {
+            "id": "bpCatalogReadApiDec02",
+            "name": "BabyPark Catalog Read API"
+          }
+        },
+        "parameters": {
+          "method": "POST",
+          "url": "http://172.20.29.1:8092/api/catalog/read/v1/status",
+          "authentication": "genericCredentialType",
+          "genericAuthType": "httpHeaderAuth",
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "{}",
+          "options": {
+            "timeout": 5000
+          }
+        }
+      },
+      {
+        "id": "5a9d85a8-8fd9-4557-9f49-207caaa97311",
+        "name": "Catalog layers ready for admission?",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.2,
+        "position": [
+          1570,
+          800
+        ],
+        "parameters": {
+          "conditions": {
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict",
+              "version": 2
+            },
+            "combinator": "and",
+            "conditions": [
+              {
+                "id": "5a5e3a1c-4a95-4915-aeea-80fca1038774",
+                "leftValue": "={{ (() => {\nfunction catalogLayersReady(catalog) {\n  const layerNames = ['taxonomy', 'content', 'commercial', 'stock'];\n  const layers = catalog?.layers;\n  if (!layers) return false;\n  return layerNames.every((name) => {\n    const layer = layers[name];\n    return (\n      layer\n      && layer.freshness_state === 'FRESH'\n      && layer.need_full === false\n      && layer.need_reconcile === false\n      && /^[1-9]\\d{15}$/.test(String(layer.accepted_watermark ?? ''))\n    );\n  });\n}\nfunction commercialLayerAnswerable(catalog) {\n  const commercial = catalog?.layers?.commercial;\n  return (\n    commercial\n    && commercial.freshness_state === 'FRESH'\n    && commercial.need_full === false\n    && commercial.need_reconcile === false\n  );\n}\nfunction catalogAgeReady(catalog, maxAgeMs, nowMs) {\n  if (!catalogLayersReady(catalog) || !commercialLayerAnswerable(catalog)) return 'LAYERS_NOT_READY';\n  if (typeof maxAgeMs !== 'number' || !Number.isSafeInteger(maxAgeMs) || maxAgeMs <= 0) {\n    return 'FRESHNESS_AGE_UNBOUND';\n  }\n  const sealed = Date.parse(catalog?.sealed_at);\n  if (!Number.isFinite(sealed)) return 'SEALED_AT_MISSING';\n  if (typeof nowMs !== 'number' || !Number.isFinite(nowMs)) return 'CLOCK_INVALID';\n  if (sealed > nowMs + 120000) return 'SEALED_AT_IN_FUTURE';\n  if (nowMs - sealed > maxAgeMs) return 'FRESHNESS_AGE_EXCEEDED';\n  return null;\n}\nfunction statusCatalog(body) {\n  if (!body || typeof body !== 'object' || body.ok !== true || body.operation !== 'status') return null;\n  const catalog = body.catalog;\n  if (!catalog || typeof catalog !== 'object' || Array.isArray(catalog)) return null;\n  if (typeof catalog.generation_id !== 'string' || catalog.generation_id === '') return null;\n  return catalog;\n}\nfunction admissionDecision(body, maxAgeMs, nowMs) {\n  const catalog = statusCatalog(body);\n  if (!catalog) return 'NO';\n  if (catalogAgeReady(catalog, maxAgeMs, nowMs)) return 'NO';\n  return 'YES';\n}\nreturn admissionDecision($json, $json.catalogMaxAgeMs, Date.now());\n})() }}",
+                "rightValue": "YES",
+                "operator": {
+                  "type": "string",
+                  "operation": "equals"
+                }
+              }
+            ]
+          },
+          "options": {}
+        }
+      },
+      {
+        "id": "7f33c42c-3b6e-4a24-a96d-da9a0a9803d8",
+        "name": "Catalog tool: search_products",
+        "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+        "typeVersion": 1.1,
+        "position": [
+          2100,
+          840
+        ],
+        "credentials": {
+          "httpHeaderAuth": {
+            "id": "bpCatalogReadApiDec02",
+            "name": "BabyPark Catalog Read API"
+          }
+        },
+        "parameters": {
+          "toolDescription": "Пошук товарів у поточному каталозі BabyPark за назвою, брендом, типом або артикулом. Повертає лише навігацію: product_id, title, url, brand (без цін і наявності). Для ціни та наявності далі виклич get_price і get_variants. language = uk або ru, відповідає мові покупця.",
+          "method": "POST",
+          "url": "http://172.20.29.1:8092/api/catalog/read/v1/searchProducts",
+          "authentication": "genericCredentialType",
+          "genericAuthType": "httpHeaderAuth",
+          "sendBody": true,
+          "specifyBody": "keypair",
+          "parametersBody": {
+            "values": [
+              {
+                "name": "query",
+                "valueProvider": "modelRequired",
+                "description": "Пошуковий запит українською або російською, наприклад \"коляска Cybex\" або артикул"
+              },
+              {
+                "name": "language",
+                "valueProvider": "modelRequired",
+                "description": "Мова відповіді: uk або ru; не інший код."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "36846ca4-6c04-49e2-8d2c-dc6270e4158f",
+        "name": "Catalog tool: get_price",
+        "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+        "typeVersion": 1.1,
+        "position": [
+          2250,
+          840
+        ],
+        "credentials": {
+          "httpHeaderAuth": {
+            "id": "bpCatalogReadApiDec02",
+            "name": "BabyPark Catalog Read API"
+          }
+        },
+        "parameters": {
+          "toolDescription": "Перевірена поточна ціна товару за product_id. Поверне status (FACT / UNANSWERABLE / NOT_FOUND), reason, currency, min_current_minor і max_current_minor (у копійках). Ціну можна казати лише при status=FACT і reason PRODUCT_PRICE_SINGLE або PRODUCT_PRICE_RANGE.",
+          "method": "POST",
+          "url": "http://172.20.29.1:8092/api/catalog/read/v1/getProductPriceFact",
+          "authentication": "genericCredentialType",
+          "genericAuthType": "httpHeaderAuth",
+          "sendBody": true,
+          "specifyBody": "keypair",
+          "parametersBody": {
+            "values": [
+              {
+                "name": "productId",
+                "valueProvider": "modelRequired",
+                "description": "product_id з результату search_products, наприклад prod_..."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "8ade3d38-1f45-4ec5-befd-20791db3e3c3",
+        "name": "Catalog tool: get_variants",
+        "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+        "typeVersion": 1.1,
+        "position": [
+          2400,
+          840
+        ],
+        "credentials": {
+          "httpHeaderAuth": {
+            "id": "bpCatalogReadApiDec02",
+            "name": "BabyPark Catalog Read API"
+          }
+        },
+        "parameters": {
+          "toolDescription": "Варіанти товару, що зараз є в наявності (IN_STOCK), з назвою варіанту (label), артикулом і ціною current_minor (у копійках). Поверне status (FACT / UNANSWERABLE / NOT_FOUND) і reason. Використовуй лише при status=FACT.",
+          "method": "POST",
+          "url": "http://172.20.29.1:8092/api/catalog/read/v1/getVariantPriceListFact",
+          "authentication": "genericCredentialType",
+          "genericAuthType": "httpHeaderAuth",
+          "sendBody": true,
+          "specifyBody": "keypair",
+          "parametersBody": {
+            "values": [
+              {
+                "name": "productId",
+                "valueProvider": "modelRequired",
+                "description": "product_id з результату search_products"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "a1b2c3d4-send-boundary-status-0001",
+        "name": "Catalog send-boundary status",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          2550,
+          540
+        ],
+        "onError": "continueRegularOutput",
+        "alwaysOutputData": true,
+        "credentials": {
+          "httpHeaderAuth": {
+            "id": "bpCatalogReadApiDec02",
+            "name": "BabyPark Catalog Read API"
+          }
+        },
+        "parameters": {
+          "method": "POST",
+          "url": "http://172.20.29.1:8092/api/catalog/read/v1/status",
+          "authentication": "genericCredentialType",
+          "genericAuthType": "httpHeaderAuth",
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "{}",
+          "options": {
+            "timeout": 5000
+          }
+        }
+      },
+      {
+        "id": "a1b2c3d4-send-boundary-gate-code01",
+        "name": "Final send-time fact gate",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          3560,
+          540
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "// Composer only (Agreement §4.1). The Code node cannot make HTTP requests.\n// Send-time catalog reads are the HTTP Request node \"Catalog fact re-read\" with credential BabyPark Catalog Read API.\n\nconst CLAIM_OPERATION = Object.freeze({\n  price: 'getProductPriceFact',\n  variants: 'getVariantPriceListFact',\n});\nconst MAX_CLAIMS = 4;\nconst FACT_CONTRACT = Object.freeze({\n  getProductPriceFact: 'bp.catalog.product-price-fact/1',\n  getVariantPriceListFact: 'bp.catalog.variant-price-list-fact/1',\n});\n\nfunction catalogLayersReady(catalog) {\n  const layerNames = ['taxonomy', 'content', 'commercial', 'stock'];\n  const layers = catalog?.layers;\n  if (!layers) return false;\n  return layerNames.every((name) => {\n    const layer = layers[name];\n    return (\n      layer\n      && layer.freshness_state === 'FRESH'\n      && layer.need_full === false\n      && layer.need_reconcile === false\n      && /^[1-9]\\d{15}$/.test(String(layer.accepted_watermark ?? ''))\n    );\n  });\n}\n\nfunction commercialLayerAnswerable(catalog) {\n  const commercial = catalog?.layers?.commercial;\n  return (\n    commercial\n    && commercial.freshness_state === 'FRESH'\n    && commercial.need_full === false\n    && commercial.need_reconcile === false\n  );\n}\n\n/**\n * FRESH is the certification flag written by a FULL. A missed nightly FULL does not clear it.\n * Recency is sealed_at against an explicit owner max age. Unset age is not a pass.\n * @returns {string|null} reason when the catalog must not authorize a customer fact\n */\nfunction catalogAgeReady(catalog, maxAgeMs, nowMs) {\n  if (!catalogLayersReady(catalog) || !commercialLayerAnswerable(catalog)) return 'LAYERS_NOT_READY';\n  if (typeof maxAgeMs !== 'number' || !Number.isSafeInteger(maxAgeMs) || maxAgeMs <= 0) {\n    return 'FRESHNESS_AGE_UNBOUND';\n  }\n  const sealed = Date.parse(catalog?.sealed_at);\n  if (!Number.isFinite(sealed)) return 'SEALED_AT_MISSING';\n  if (typeof nowMs !== 'number' || !Number.isFinite(nowMs)) return 'CLOCK_INVALID';\n  if (sealed > nowMs + 120000) return 'SEALED_AT_IN_FUTURE';\n  if (nowMs - sealed > maxAgeMs) return 'FRESHNESS_AGE_EXCEEDED';\n  return null;\n}\n\n/** Catalog of a read-API `status` envelope; any other envelope type is not a status snapshot. */\nfunction statusCatalog(body) {\n  if (!body || typeof body !== 'object' || body.ok !== true || body.operation !== 'status') return null;\n  const catalog = body.catalog;\n  if (!catalog || typeof catalog !== 'object' || Array.isArray(catalog)) return null;\n  if (typeof catalog.generation_id !== 'string' || catalog.generation_id === '') return null;\n  return catalog;\n}\n\nfunction admissionDecision(body, maxAgeMs, nowMs) {\n  const catalog = statusCatalog(body);\n  if (!catalog) return 'NO';\n  if (catalogAgeReady(catalog, maxAgeMs, nowMs)) return 'NO';\n  return 'YES';\n}\n\nfunction admissionExpression() {\n  const source = [catalogLayersReady, commercialLayerAnswerable, catalogAgeReady, statusCatalog, admissionDecision]\n    .map((fn) => fn.toString())\n    .join('\\n');\n  return `={{ (() => {\\n${source}\\nreturn admissionDecision($json, $json.catalogMaxAgeMs, Date.now());\\n})() }}`;\n}\n\nfunction formatUahMinor(minor) {\n  const negative = minor < 0;\n  const abs = Math.abs(minor);\n  const hryvnia = Math.trunc(abs / 100);\n  const kopiyky = abs % 100;\n  const grouped = String(hryvnia).replace(/\\B(?=(\\d{3})+(?!\\d))/g, ' ');\n  const head = `${negative ? '-' : ''}${grouped}`;\n  if (kopiyky === 0) return head;\n  return `${head},${String(kopiyky).padStart(2, '0')}`;\n}\n\nfunction safePublicFallbackUk() {\n  return 'Дякую за запит. Зараз не можу безпечно підтвердити актуальну ціну чи наявність у каталозі. Коротко підкажу загальні критерії вибору, а точні деталі підтвердить спеціаліст — натисніть «Порадитися з експертом».';\n}\n\nfunction safePrivateBlockedHint() {\n  return 'SKIP';\n}\n\n/**\n * Free-text form of the seller output (Agreement §4.1 item 2). The stock Structured Output Parser\n * enforces the same pattern; the composer checks it again before any binding.\n */\nconst SELLER_TEXT_PATTERN = \"^(?![\\\\s\\\\S]*\\\\.[A-Za-z\\\\u0400-\\\\u04FF])(?:[A-Za-z\\\\u0400-\\\\u04FF\\\\u2019\\\\u02BC' \\\\n,.;:!?«»\\\"()\\\\u2013\\\\u2014\\\\u2026-]|\\\\[P[12]\\\\])+$\";\nconst SELLER_TEXT_MAX_LENGTH = 700;\n\nconst SELLER_NOTE_PHRASES = Object.freeze({\n  SPECIALIST_PRICE_AVAILABILITY: Object.freeze({\n    uk: 'Актуальну ціну й наявність підтвердить спеціаліст — натисніть «Порадитися з експертом».',\n    ru: 'Актуальную цену и наличие подтвердит специалист — нажмите «Порадитися з експертом».',\n  }),\n  SPECIALIST_DELIVERY_PAYMENT: Object.freeze({\n    uk: 'Умови доставки й оплати для вашого міста підкаже спеціаліст — кнопка «Порадитися з експертом» нижче.',\n    ru: 'Условия доставки и оплаты для вашего города подскажет специалист — кнопка «Порадитися з експертом» ниже.',\n  }),\n  SPECIALIST_DISCOUNT_BABYCARD: Object.freeze({\n    uk: 'Чи діє для вас знижка або BabyCard, перевірить спеціаліст — натисніть «Порадитися з експертом».',\n    ru: 'Действует ли для вас скидка или BabyCard, проверит специалист — нажмите «Порадитися з експертом».',\n  }),\n  SPECIALIST_CHARACTERISTICS: Object.freeze({\n    uk: 'Точні розміри, вагу й сумісність моделі краще звірити зі спеціалістом — він перевірить їх за даними виробника.',\n    ru: 'Точные размеры, вес и совместимость модели лучше сверить со специалистом — он проверит их по данным производителя.',\n  }),\n  SPECIALIST_SAFETY: Object.freeze({\n    uk: 'Встановлення та безпеку автокрісла варто обговорити зі спеціалістом — натисніть «Порадитися з експертом».',\n    ru: 'Установку и безопасность автокресла стоит обсудить со специалистом — нажмите «Порадитися з експертом».',\n  }),\n  ORDER_NEXT_STEP: Object.freeze({\n    uk: 'Оформити замовлення можна на сторінці товару за посиланням вище або разом зі спеціалістом.',\n    ru: 'Оформить заказ можно на странице товара по ссылке выше или вместе со специалистом.',\n  }),\n});\n\nconst DEBUG_TOKEN = /(?:^|[^\\p{L}\\p{N}_])(?:id|oid|aid|nid|vid|fid)\\s*[:=#-]\\s*\\S+/iu;\nconst SERIALIZED_PREFIX = /^(?:a|o|s|i|b|d):\\d+[:;{]/iu;\nconst URI_PREFIX = /^[A-Za-z][A-Za-z0-9+.-]*:/u;\nconst SPECIAL_HOST_SUFFIXES = ['localhost', 'local', 'internal', 'invalid', 'test', 'example'];\n\n/** Same predicate as `publicDisplayText` in src/copilot/first-line-public-safety.mjs (§16.3). */\nfunction publicDisplayText(raw, { internalIds = [] } = {}) {\n  if (typeof raw !== 'string') return null;\n  let value = raw.normalize('NFC');\n  if (/[\\p{Cc}\\p{Cf}]/u.test(value)) return null;\n  value = value.replace(/\\s+/gu, ' ').trim();\n  const length = [...value].length;\n  if (length < 1 || length > 160) return null;\n  if (URI_PREFIX.test(value) || /^\\/\\//u.test(value) || /^www\\./iu.test(value)) return null;\n  if (DEBUG_TOKEN.test(value) || SERIALIZED_PREFIX.test(value)) return null;\n  if (!Array.isArray(internalIds)) return null;\n  const ids = new Set();\n  for (const id of internalIds) {\n    if (id === null || id === undefined) continue;\n    const normalized = String(id).normalize('NFC').replace(/\\s+/gu, ' ').trim();\n    if (normalized.length === 0) return null;\n    ids.add(normalized.toLowerCase());\n  }\n  if (ids.has(value.toLowerCase())) return null;\n  return value;\n}\n\n/**\n * `publicUrl(raw, 'product')` of src/copilot/first-line-public-safety.mjs for the n8n Code node,\n * whose task-runner context has no URL global. Accepts only an already canonical https URL on\n * babypark.ua: lower-case host, no port, credentials, fragment, dot segments, or characters the\n * WHATWG parser would rewrite. On that subset the merged predicate returns the same string.\n */\nfunction publicUrl(raw, kind) {\n  if (kind !== 'product' || typeof raw !== 'string') return null;\n  const length = [...raw].length;\n  if (length < 1 || length > 4096) return null;\n  if (/[\\s\\p{Cc}\\\\]/u.test(raw) || /%(?:0[0-9a-f]|1[0-9a-f]|7f)/iu.test(raw)) return null;\n  const match = /^https:\\/\\/([a-z0-9.-]+)(\\/[A-Za-z0-9\\-._~!$&'()*+,;=:@/%]*)(\\?[A-Za-z0-9\\-._~!$&()*+,;=:@/?%]+)?$/u.exec(raw);\n  if (!match) return null;\n  const [, host, pathPart, query = ''] = match;\n  if (/%(?![0-9A-Fa-f]{2})/u.test(pathPart + query)) return null;\n  if (pathPart.split('/').some((segment) => /^(?:\\.|%2e){1,2}$/iu.test(segment))) return null;\n  if (host.length > 253 || !host.includes('.') || /^[0-9.]+$/u.test(host)) return null;\n  if (SPECIAL_HOST_SUFFIXES.some((suffix) => host === suffix || host.endsWith(`.${suffix}`))) return null;\n  if (!host.split('.').every((label) => label.length <= 63 && /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u.test(label))) return null;\n  if (host !== 'babypark.ua' && !host.endsWith('.babypark.ua')) return null;\n  return raw;\n}\n\nfunction catalogProductCard(title, data, lang, productId) {\n  const ru = lang === 'ru';\n  if (!data || data.status !== 'FACT' || data.product_id !== productId) return null;\n  if (data.reason === 'PRODUCT_NOT_IN_STOCK') {\n    return ru ? `«${title}» — сейчас нет в наличии.` : `«${title}» — зараз немає в наявності.`;\n  }\n  if (data.currency !== 'UAH') return null;\n  if (data.reason === 'PRODUCT_PRICE_SINGLE' || data.reason === 'PRODUCT_PRICE_RANGE') {\n    const min = data.min_current_minor;\n    const max = data.max_current_minor;\n    if (!Number.isSafeInteger(min) || !Number.isSafeInteger(max) || min <= 0 || max < min) return null;\n    if (data.reason === 'PRODUCT_PRICE_SINGLE') {\n      if (min !== max) return null;\n      return ru\n        ? `«${title}» — есть в наличии, ${formatUahMinor(min)} грн.`\n        : `«${title}» — є в наявності, ${formatUahMinor(min)} грн.`;\n    }\n    if (min === max) return null;\n    return ru\n      ? `«${title}» — есть в наличии, от ${formatUahMinor(min)} до ${formatUahMinor(max)} грн в зависимости от варианта.`\n      : `«${title}» — є в наявності, від ${formatUahMinor(min)} до ${formatUahMinor(max)} грн залежно від варіанта.`;\n  }\n  if (data.reason === 'VARIANT_PRICE_LIST') {\n    if (!Array.isArray(data.variants) || data.variants.length === 0) return null;\n    const parts = [];\n    for (const row of data.variants) {\n      if (!row || typeof row.variant_id !== 'string' || row.variant_id === '') return null;\n      if (!Number.isSafeInteger(row.current_minor) || row.current_minor <= 0) return null;\n      const label = publicDisplayText(row.label, { internalIds: [row.variant_id, row.sku, productId] });\n      if (label === null) return null;\n      parts.push(`${label} — ${formatUahMinor(row.current_minor)} грн`);\n    }\n    return ru\n      ? `«${title}» — есть в наличии: ${parts.join('; ')}.`\n      : `«${title}» — є в наявності: ${parts.join('; ')}.`;\n  }\n  return null;\n}\n\nfunction parseObservation(observation) {\n  let value = observation;\n  if (typeof value === 'string') {\n    try { value = JSON.parse(value); } catch { return []; }\n  }\n  if (Array.isArray(value)) return value.filter((item) => item && typeof item === 'object');\n  return value && typeof value === 'object' ? [value] : [];\n}\n\n// Catalog identities and checked text use one NFKC, case-insensitive key.\n// Separators are ignored so a known ID remains recognizable when punctuation,\n// whitespace, or case changes are inserted. Unknown natural-language claims\n// remain in the §4.1 item 5 functional acceptance path.\nfunction normalizedIdentity(value) {\n  if (typeof value !== 'string') {\n    return { key: '', literalKey: '', parts: [], boundaries: new Set(), hasSeparator: false };\n  }\n  const folded = value.normalize('NFKC').toLowerCase();\n  // U+02BC MODIFIER LETTER APOSTROPHE is allowed by the output schema as a\n  // separator, although Unicode classifies it as a letter.\n  const comparable = folded.replace(/\\u02bc/gu, '');\n  const parts = comparable.match(/[\\p{L}\\p{N}\\p{M}]+/gu) ?? [];\n  const key = parts.join('');\n  // Preserve token boundaries so short IDs do not match inside unrelated words.\n  const boundaries = new Set([0]);\n  let offset = 0;\n  for (const part of parts) {\n    offset += part.length;\n    boundaries.add(offset);\n  }\n  return {\n    key,\n    literalKey: folded,\n    parts,\n    boundaries,\n    hasSeparator: /[^\\p{L}\\p{N}\\p{M}]/u.test(folded) || folded.includes('\\u02bc'),\n  };\n}\n\nfunction containsNormalizedIdentity(value, key, allowSubstring = false) {\n  const candidate = normalizedIdentity(value);\n  if (!candidate.key || !key) return false;\n  let offset = 0;\n  while (offset <= candidate.key.length - key.length) {\n    const found = candidate.key.indexOf(key, offset);\n    if (found < 0) return false;\n    const end = found + key.length;\n    if (allowSubstring || (candidate.boundaries.has(found) && candidate.boundaries.has(end))) return true;\n    offset = found + 1;\n  }\n  return false;\n}\n\nfunction catalogIdentityGuard(products, intermediateSteps, bound) {\n  const ids = new Map();\n  const literalIds = new Set();\n  const names = new Set();\n  const addId = (id) => {\n    if (typeof id !== 'string' || id.trim() === '') return;\n    const normalized = normalizedIdentity(id);\n    if (normalized.key) {\n      const allowSubstring = !normalized.hasSeparator && normalized.key.length >= 3;\n      ids.set(normalized.key, allowSubstring || ids.get(normalized.key) === true);\n    } else if (normalized.literalKey.length >= 3) {\n      literalIds.add(normalized.literalKey);\n    }\n  };\n  const addName = (parts) => {\n    const key = parts.join('');\n    if (key) names.add(key);\n  };\n  const addNavigation = (row) => {\n    if (!row || typeof row !== 'object') return;\n    addId(row.product_id);\n    const title = normalizedIdentity(row.title).parts;\n    addName(title);\n    // Also cover the catalog brand + first model token (e.g. brand model\n    // in a longer title with a color suffix). A brand alone is\n    // not a specific product name and remains usable in consultation.\n    const brand = normalizedIdentity(row.brand).parts;\n    if (brand.length) {\n      for (let i = 0; i + brand.length < title.length; i += 1) {\n        if (brand.every((part, j) => title[i + j] === part)) {\n          addName(title.slice(i, i + brand.length + 1));\n        }\n      }\n    }\n  };\n  const addEnvelope = (body) => {\n    if (!body || body.ok !== true) return;\n    const data = body.data;\n    if (body.operation === 'searchProducts') {\n      if (Array.isArray(data?.results)) data.results.forEach(addNavigation);\n    } else if (Object.hasOwn(FACT_CONTRACT, body.operation)) {\n      addId(data?.product_id);\n      if (Array.isArray(data?.cohort_variant_ids)) data.cohort_variant_ids.forEach(addId);\n      if (Array.isArray(data?.variants)) {\n        for (const row of data.variants) {\n          addId(row?.variant_id);\n          addId(row?.sku);\n        }\n      }\n    }\n  };\n  products.forEach((product) => addId(product.product_id));\n  // Include all catalog results the model saw, even unselected products and\n  // earlier-generation observations. These are deny-only inputs, not authority.\n  for (const step of Array.isArray(intermediateSteps) ? intermediateSteps : []) {\n    parseObservation(step?.observation).forEach(addEnvelope);\n  }\n  bound.forEach(addEnvelope);\n  const hasId = (value) => {\n    if (typeof value !== 'string') return false;\n    const normalized = normalizedIdentity(value);\n    if ([...ids].some(([identity, allowSubstring]) =>\n      containsNormalizedIdentity(value, identity, allowSubstring))) return true;\n    return [...literalIds].some((identity) => normalized.literalKey.includes(identity));\n  };\n  const hasName = (value) => typeof value === 'string'\n    && [...names].some((identity) => containsNormalizedIdentity(value, identity));\n  return { hasId, hasName };\n}\n\n/** Title and URL of one product from the agent's searchProducts envelopes of the send generation. */\nfunction catalogNavigation(productId, intermediateSteps, sendGeneration) {\n  const found = [];\n  for (const step of Array.isArray(intermediateSteps) ? intermediateSteps : []) {\n    for (const body of parseObservation(step?.observation)) {\n      if (body.ok !== true || body.operation !== 'searchProducts') continue;\n      if (body.catalog?.generation_id !== sendGeneration) continue;\n      for (const row of Array.isArray(body.data?.results) ? body.data.results : []) {\n        if (row?.product_id === productId) found.push(row);\n      }\n    }\n  }\n  if (found.length === 0) return { reason: `PRODUCT_NOT_IN_SEARCH:${productId}` };\n  if (found.some((row) => row.title !== found[0].title || row.url !== found[0].url)) {\n    return { reason: `PRODUCT_NAVIGATION_CONFLICT:${productId}` };\n  }\n  const title = publicDisplayText(found[0].title, { internalIds: [productId] });\n  if (title === null) return { reason: `PRODUCT_TITLE_UNSAFE:${productId}` };\n  const url = publicUrl(found[0].url, 'product');\n  if (url === null) return { reason: `PRODUCT_URL_UNSAFE:${productId}` };\n  return { title, url };\n}\n\nfunction sellerOutputShape(output) {\n  if (!output || typeof output !== 'object' || Array.isArray(output)) return { reason: 'SELLER_OUTPUT_REQUIRED' };\n  const allowed = ['lang', 'text', 'products', 'notes'];\n  if (Object.keys(output).some((key) => !allowed.includes(key))) return { reason: 'SELLER_OUTPUT_FIELD_UNKNOWN' };\n  if (output.lang !== 'uk' && output.lang !== 'ru') return { reason: 'SELLER_LANG_INVALID' };\n  const { text } = output;\n  if (typeof text !== 'string' || text.length < 1 || text.length > SELLER_TEXT_MAX_LENGTH) {\n    return { reason: 'SELLER_TEXT_LENGTH' };\n  }\n  if (!new RegExp(SELLER_TEXT_PATTERN).test(text)) return { reason: 'SELLER_TEXT_FORM' };\n  const products = output.products;\n  if (!Array.isArray(products) || products.length > 2) return { reason: 'SELLER_PRODUCTS_INVALID' };\n  const notes = output.notes;\n  if (!Array.isArray(notes) || new Set(notes).size !== notes.length) return { reason: 'SELLER_NOTES_INVALID' };\n  if (notes.some((id) => !Object.hasOwn(SELLER_NOTE_PHRASES, id))) return { reason: 'SELLER_NOTE_UNKNOWN' };\n  const slots = new Set();\n  const ids = new Set();\n  for (const product of products) {\n    if (!product || typeof product !== 'object' || Array.isArray(product)) return { reason: 'SELLER_PRODUCT_SHAPE' };\n    if (Object.keys(product).some((key) => !['slot', 'product_id', 'facts'].includes(key))) {\n      return { reason: 'SELLER_PRODUCT_SHAPE' };\n    }\n    if (product.slot !== 'P1' && product.slot !== 'P2') return { reason: 'SELLER_SLOT_INVALID' };\n    if (slots.has(product.slot)) return { reason: 'SELLER_SLOT_DUPLICATE' };\n    slots.add(product.slot);\n    const id = product.product_id;\n    if (typeof id !== 'string' || id === '' || id !== id.trim()) return { reason: 'SELLER_PRODUCT_INVALID' };\n    if (ids.has(id)) return { reason: 'SELLER_PRODUCT_DUPLICATE' };\n    ids.add(id);\n    const facts = product.facts;\n    if (!Array.isArray(facts) || new Set(facts).size !== facts.length) return { reason: 'SELLER_FACTS_INVALID' };\n    if (facts.some((kind) => !Object.hasOwn(CLAIM_OPERATION, kind))) return { reason: 'SELLER_FACTS_INVALID' };\n  }\n  const marked = new Set([...text.matchAll(/\\[P([12])\\]/g)].map((m) => `P${m[1]}`));\n  for (const slot of marked) if (!slots.has(slot)) return { reason: `MARKER_WITHOUT_PRODUCT:${slot}` };\n  for (const slot of slots) if (!marked.has(slot)) return { reason: `PRODUCT_WITHOUT_MARKER:${slot}` };\n  return { lang: output.lang, text, products, notes };\n}\n\nfunction sellerClaims(output) {\n  const products = Array.isArray(output?.products) ? output.products : [];\n  return products.flatMap((product) => (Array.isArray(product?.facts) ? product.facts : [])\n    .map((kind) => ({ product_id: product.product_id, kind })));\n}\n\nfunction refuse(mode, reason) {\n  if (mode === 'AGENT_INTERNAL') {\n    return { authorized: false, reason, content: safePrivateBlockedHint(), facts: [] };\n  }\n  return { authorized: false, reason, content: safePublicFallbackUk(), facts: [] };\n}\n\nfunction requireCatalog(body, maxAgeMs, nowMs, missingReason, layerReason) {\n  const catalog = statusCatalog(body);\n  if (!catalog) return { reason: missingReason };\n  const age = catalogAgeReady(catalog, maxAgeMs, nowMs);\n  if (age === 'LAYERS_NOT_READY') return { reason: layerReason };\n  if (age) return { reason: age };\n  return { catalog };\n}\n\nconst positiveMinor = (value) => Number.isSafeInteger(value) && value > 0;\nconst countOf = (value) => Number.isSafeInteger(value) && value >= 0;\n\nfunction distinctIds(values) {\n  return Array.isArray(values)\n    && values.every((id) => typeof id === 'string' && id !== '')\n    && new Set(values).size === values.length;\n}\n\n/**\n * Slice B1 result of one fact operation as projected by the read API (docs/CATALOG_FACTUAL_CONTRACTS.md).\n * Only a complete FACT result of the requested operation is usable; UNANSWERABLE and NOT_FOUND never are.\n * @returns {string|null} reason when the data must not be used\n */\nfunction factContractViolation(operation, data, productId) {\n  if (!data || typeof data !== 'object' || Array.isArray(data)) return 'FACT_CONTRACT_INVALID';\n  if (data.contract !== FACT_CONTRACT[operation] || data.product_id !== productId) return 'FACT_CONTRACT_INVALID';\n  if (!Array.isArray(data.relevant_layers) || data.relevant_layers.length !== 1 || data.relevant_layers[0] !== 'commercial') {\n    return 'FACT_CONTRACT_INVALID';\n  }\n  if (data.status !== 'FACT') return 'FACT_NOT_CONFIRMED';\n  if (operation === 'getProductPriceFact') {\n    if (data.reason === 'PRODUCT_NOT_IN_STOCK') {\n      return data.in_stock_variant_count === 0 && data.currency === null\n        && data.min_current_minor === null && data.max_current_minor === null ? null : 'FACT_CONTRACT_INVALID';\n    }\n    if (data.reason !== 'PRODUCT_PRICE_SINGLE' && data.reason !== 'PRODUCT_PRICE_RANGE') return 'FACT_CONTRACT_INVALID';\n    const count = data.in_stock_variant_count;\n    const min = data.min_current_minor;\n    const max = data.max_current_minor;\n    if (data.currency !== 'UAH' || !countOf(count) || count < 1 || data.priced_variant_count !== count) return 'FACT_CONTRACT_INVALID';\n    if (!distinctIds(data.cohort_variant_ids) || data.cohort_variant_ids.length !== count) return 'FACT_CONTRACT_INVALID';\n    if (!positiveMinor(min) || !positiveMinor(max)) return 'FACT_CONTRACT_INVALID';\n    if (data.reason === 'PRODUCT_PRICE_SINGLE' ? min !== max : min >= max) return 'FACT_CONTRACT_INVALID';\n    return null;\n  }\n  if (operation === 'getVariantPriceListFact') {\n    const rows = data.variants;\n    if (!Array.isArray(rows)) return 'FACT_CONTRACT_INVALID';\n    if (data.reason === 'PRODUCT_NOT_IN_STOCK') {\n      return rows.length === 0 && data.total_variant_count === 0 && data.displayable_label_count === 0\n        && data.label_complete === true && data.currency === null ? null : 'FACT_CONTRACT_INVALID';\n    }\n    if (data.reason !== 'VARIANT_PRICE_LIST' || data.currency !== 'UAH') return 'FACT_CONTRACT_INVALID';\n    if (rows.length < 1 || data.total_variant_count !== rows.length) return 'FACT_CONTRACT_INVALID';\n    if (!rows.every((row) => row && typeof row === 'object' && positiveMinor(row.current_minor)\n      && (row.label === null || typeof row.label === 'string'))) return 'FACT_CONTRACT_INVALID';\n    if (!distinctIds(rows.map((row) => row.variant_id))) return 'FACT_CONTRACT_INVALID';\n    for (let i = 1; i < rows.length; i += 1) {\n      const a = rows[i - 1];\n      const b = rows[i];\n      if (a.current_minor > b.current_minor || (a.current_minor === b.current_minor && a.variant_id.localeCompare(b.variant_id) >= 0)) {\n        return 'FACT_CONTRACT_INVALID';\n      }\n    }\n    const displayable = rows.filter((row) => row.label !== null).length;\n    if (data.displayable_label_count !== displayable || data.label_complete !== (displayable === rows.length)) {\n      return 'FACT_CONTRACT_INVALID';\n    }\n    return null;\n  }\n  return 'FACT_CONTRACT_INVALID';\n}\n\n/** Price summary and variant price list of one product must describe the same IN_STOCK cohort. */\nfunction priceVariantsAgree(price, variants) {\n  const priceOut = price.reason === 'PRODUCT_NOT_IN_STOCK';\n  const variantsOut = variants.reason === 'PRODUCT_NOT_IN_STOCK';\n  if (priceOut || variantsOut) return priceOut && variantsOut;\n  const minors = variants.variants.map((row) => row.current_minor);\n  const ids = variants.variants.map((row) => row.variant_id).sort();\n  const cohort = [...price.cohort_variant_ids].sort();\n  return price.currency === variants.currency\n    && price.in_stock_variant_count === variants.total_variant_count\n    && price.min_current_minor === Math.min(...minors)\n    && price.max_current_minor === Math.max(...minors)\n    && cohort.length === ids.length\n    && cohort.every((id, index) => id === ids[index]);\n}\n\nfunction bindClaims(claims, factResponses, sendGeneration) {\n  if (!Array.isArray(claims)) return { reason: 'STRUCTURED_CLAIMS_REQUIRED' };\n  if (claims.length > MAX_CLAIMS) return { reason: 'TOO_MANY_CLAIMS' };\n  if (!Array.isArray(factResponses)) return { reason: 'FACT_RESPONSES_REQUIRED' };\n  for (const body of factResponses) {\n    if (!body || typeof body !== 'object' || Array.isArray(body) || body.ok !== true) return { reason: 'FACT_RESPONSE_ERROR' };\n    if (!Object.hasOwn(FACT_CONTRACT, body.operation)) return { reason: 'FACT_RESPONSE_OPERATION_INVALID' };\n  }\n  const seen = new Set();\n  const used = new Set();\n  const bound = [];\n  for (const claim of claims) {\n    if (!claim || typeof claim !== 'object' || Array.isArray(claim)) return { reason: 'CLAIM_SHAPE_INVALID' };\n    const productId = claim.product_id;\n    const kind = claim.kind;\n    if (typeof productId !== 'string' || productId.trim() === '' || productId !== productId.trim()) {\n      return { reason: 'CLAIM_PRODUCT_INVALID' };\n    }\n    const operation = CLAIM_OPERATION[kind];\n    if (!operation) return { reason: 'CLAIM_KIND_INVALID' };\n    const key = `${kind}\\0${productId}`;\n    if (seen.has(key)) return { reason: 'DUPLICATE_CLAIM' };\n    seen.add(key);\n    const matches = [];\n    factResponses.forEach((body, index) => {\n      if (used.has(index) || !body || body.ok !== true || body.operation !== operation) return;\n      if (body.data?.product_id !== productId) return;\n      matches.push(index);\n    });\n    if (matches.length !== 1) return { reason: `CLAIM_NOT_REVERIFIED:${productId}` };\n    const body = factResponses[matches[0]];\n    if (body.catalog?.generation_id !== sendGeneration) return { reason: `FACT_GENERATION_MISMATCH:${productId}` };\n    const violation = factContractViolation(operation, body.data, productId);\n    if (violation) return { reason: `${violation}:${productId}` };\n    used.add(matches[0]);\n    bound.push(body);\n  }\n  if (used.size !== factResponses.length) return { reason: 'UNCLAIMED_FACT_RESPONSE' };\n  return { bound };\n}\n\n/**\n * Compose one public reply or one private note (Agreement §4.1).\n * Free text is the model's consultation; every product name, link, price, and availability\n * statement is inserted here from catalog envelopes of the send generation.\n * @param {object} input\n * @param {'BOT_PUBLIC'|'AGENT_INTERNAL'|string} input.mode\n * @param {object|null} input.output parsed agent output {lang, text, products, notes}\n * @param {Array<object>} input.intermediateSteps agent steps holding searchProducts envelopes\n * @param {object|null} input.admissionBody status envelope at admission\n * @param {object|null} input.sendBody status envelope at send\n * @param {number|null} input.maxAgeMs owner max sealed_at age; unset fails closed\n * @param {number} input.nowMs\n * @param {Array<object>} input.factResponses read-API envelopes from the HTTP Request node\n */\nfunction composeSellerMessage(input) {\n  const {\n    mode,\n    output,\n    intermediateSteps,\n    admissionBody,\n    sendBody,\n    maxAgeMs,\n    nowMs,\n    factResponses,\n  } = input ?? {};\n  if (mode !== 'BOT_PUBLIC' && mode !== 'AGENT_INTERNAL') {\n    return { authorized: false, reason: 'UNKNOWN_MODE', content: safePublicFallbackUk(), facts: [] };\n  }\n  const shape = sellerOutputShape(output);\n  if (shape.reason) return refuse(mode, shape.reason);\n  if (mode === 'AGENT_INTERNAL') {\n    if (shape.notes.length > 0) return refuse(mode, 'PRIVATE_NOTES_NOT_ALLOWED');\n    if (shape.text === 'SKIP') return { authorized: true, reason: 'PRIVATE_SKIP', content: 'SKIP', facts: [] };\n    if (!/^(?:Уточнити:|Перевірити:)/u.test(shape.text)) return refuse(mode, 'PRIVATE_PREFIX_REQUIRED');\n  } else if (shape.text.trim().toUpperCase() === 'SKIP') {\n    return refuse(mode, 'PUBLIC_SKIP_NOT_ALLOWED');\n  }\n  if (shape.notes.includes('ORDER_NEXT_STEP') && shape.products.length === 0) {\n    return refuse(mode, 'ORDER_NEXT_STEP_WITHOUT_CARD');\n  }\n  const admission = requireCatalog(\n    admissionBody,\n    maxAgeMs,\n    nowMs,\n    'ADMISSION_SNAPSHOT_MISSING',\n    'ADMISSION_LAYERS_NOT_READY',\n  );\n  if (admission.reason) return refuse(mode, admission.reason);\n  const send = requireCatalog(\n    sendBody,\n    maxAgeMs,\n    nowMs,\n    'SEND_MISSING_GENERATION',\n    'SEND_CATALOG_LAYERS_NOT_READY',\n  );\n  if (send.reason) return refuse(mode, send.reason);\n  const generation = send.catalog.generation_id;\n  if (admission.catalog.generation_id !== generation) {\n    return refuse(mode, 'GENERATION_CHANGED_DURING_TURN');\n  }\n  const binding = bindClaims(sellerClaims(output), factResponses, generation);\n  if (binding.reason) return refuse(mode, binding.reason);\n\n  const identity = catalogIdentityGuard(shape.products, intermediateSteps, binding.bound);\n  // Markers are structural, so never compare their characters as free text.\n  const prose = shape.text.replace(/\\[P[12]\\]/g, ' ');\n  if (identity.hasId(prose) || identity.hasName(prose)) {\n    return refuse(mode, 'SELLER_TEXT_CATALOG_IDENTITY');\n  }\n\n  const lang = shape.lang;\n  const titles = {};\n  const cards = [];\n  const facts = [];\n  for (const product of shape.products) {\n    const productId = product.product_id;\n    const navigation = catalogNavigation(productId, intermediateSteps, generation);\n    if (navigation.reason) return refuse(mode, navigation.reason);\n    if (identity.hasId(navigation.title)) return refuse(mode, 'PRODUCT_TITLE_UNSAFE:' + productId);\n    titles[product.slot] = navigation.title;\n    const envelopes = Object.fromEntries(binding.bound\n      .filter((body) => body.data?.product_id === productId)\n      .map((body) => [body.operation, body.data]));\n    const price = envelopes[CLAIM_OPERATION.price];\n    const variants = envelopes[CLAIM_OPERATION.variants];\n    if (price && variants && !priceVariantsAgree(price, variants)) {\n      return refuse(mode, `FACT_ENVELOPES_DISAGREE:${productId}`);\n    }\n    const data = variants ?? price;\n    let card = `«${navigation.title}»`;\n    if (data) {\n      if (data.reason === 'VARIANT_PRICE_LIST' && data.variants.some((row) => identity.hasId(row.label))) {\n        return refuse(mode, 'FACT_NOT_RENDERABLE:' + productId);\n      }\n      card = catalogProductCard(navigation.title, data, lang, productId);\n      if (card === null) return refuse(mode, `FACT_NOT_RENDERABLE:${productId}`);\n      facts.push({ product_id: productId, reason: data.reason });\n    }\n    cards.push(`${card}\\n${navigation.url}`);\n  }\n  const text = shape.text.replace(/\\[P([12])\\]/g, (_, n) => `«${titles[`P${n}`]}»`);\n  const notes = shape.notes.map((id) => SELLER_NOTE_PHRASES[id][lang]);\n  const content = [text, cards.join('\\n'), notes.join('\\n')].filter((part) => part !== '').join('\\n\\n');\n  return { authorized: true, reason: 'SELLER_MESSAGE_BOUND', content, facts, lang };\n}\n\nconst ageItem = $('Catalog freshness age bound').first().json;\nconst admissionBody = $('Catalog status (freshness gate)').first().json;\nconst sendBody = $('Catalog send-boundary status').first().json;\nconst agent = $('Claude Haiku V3.2 — public or private').first().json;\nconst turn = $('Restore one-turn prompt without transcript persistence').first().json;\n// With claims every item comes from \"Catalog fact re-read\", including error items; none is dropped here.\nconst factResponses = sellerClaims(agent?.output).length > 0 ? $input.all().map((item) => item.json) : [];\nconst gate = composeSellerMessage({\n  mode: turn.mode,\n  output: agent?.output ?? null,\n  intermediateSteps: Array.isArray(agent?.intermediateSteps) ? agent.intermediateSteps : [],\n  admissionBody,\n  sendBody,\n  maxAgeMs: ageItem?.catalogMaxAgeMs ?? null,\n  nowMs: Date.now(),\n  factResponses,\n});\nreturn [{ json: { ...gate, gatedPublicContent: gate.content } }];\n"
+        }
+      },
+      {
+        "id": "c0ffee00-age-bound-0000-000000000001",
+        "name": "Catalog freshness age bound",
+        "type": "n8n-nodes-base.set",
+        "typeVersion": 3.4,
+        "position": [
+          1460,
+          800
+        ],
+        "parameters": {
+          "mode": "manual",
+          "includeOtherFields": true,
+          "options": {},
+          "assignments": {
+            "assignments": [
+              {
+                "id": "c0ffee00-age-bound-field-000000000001",
+                "name": "catalogMaxAgeMs",
+                "type": "number",
+                "value": 93600000
+              },
+              {
+                "id": "c0ffee00-age-bound-field-000000000002",
+                "name": "catalogMaxAgeSource",
+                "type": "string",
+                "value": "owner-approved-20261203"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "c0ffee00-claims-parser-000000000001",
+        "name": "Structured catalog claims",
+        "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+        "typeVersion": 1.3,
+        "position": [
+          2100,
+          1020
+        ],
+        "parameters": {
+          "schemaType": "manual",
+          "inputSchema": "{\n  \"type\": \"object\",\n  \"additionalProperties\": false,\n  \"required\": [\n    \"lang\",\n    \"text\",\n    \"products\",\n    \"notes\"\n  ],\n  \"properties\": {\n    \"lang\": {\n      \"type\": \"string\",\n      \"enum\": [\n        \"uk\",\n        \"ru\"\n      ]\n    },\n    \"text\": {\n      \"type\": \"string\",\n      \"minLength\": 1,\n      \"maxLength\": 700,\n      \"pattern\": \"^(?![\\\\s\\\\S]*\\\\.[A-Za-z\\\\u0400-\\\\u04FF])(?:[A-Za-z\\\\u0400-\\\\u04FF\\\\u2019\\\\u02BC' \\\\n,.;:!?«»\\\"()\\\\u2013\\\\u2014\\\\u2026-]|\\\\[P[12]\\\\])+$\"\n    },\n    \"products\": {\n      \"type\": \"array\",\n      \"maxItems\": 2,\n      \"items\": {\n        \"type\": \"object\",\n        \"additionalProperties\": false,\n        \"required\": [\n          \"slot\",\n          \"product_id\",\n          \"facts\"\n        ],\n        \"properties\": {\n          \"slot\": {\n            \"type\": \"string\",\n            \"enum\": [\n              \"P1\",\n              \"P2\"\n            ]\n          },\n          \"product_id\": {\n            \"type\": \"string\",\n            \"minLength\": 1\n          },\n          \"facts\": {\n            \"type\": \"array\",\n            \"uniqueItems\": true,\n            \"items\": {\n              \"type\": \"string\",\n              \"enum\": [\n                \"price\",\n                \"variants\"\n              ]\n            }\n          }\n        }\n      }\n    },\n    \"notes\": {\n      \"type\": \"array\",\n      \"uniqueItems\": true,\n      \"items\": {\n        \"type\": \"string\",\n        \"enum\": [\n          \"SPECIALIST_PRICE_AVAILABILITY\",\n          \"SPECIALIST_DELIVERY_PAYMENT\",\n          \"SPECIALIST_DISCOUNT_BABYCARD\",\n          \"SPECIALIST_CHARACTERISTICS\",\n          \"SPECIALIST_SAFETY\",\n          \"ORDER_NEXT_STEP\"\n        ]\n      }\n    }\n  }\n}",
+          "autoFix": false
+        }
+      },
+      {
+        "id": "c0ffee00-claims-if-0000-000000000001",
+        "name": "Structured claims to re-read?",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.2,
+        "position": [
+          2680,
+          540
+        ],
+        "parameters": {
+          "conditions": {
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict",
+              "version": 2
+            },
+            "combinator": "and",
+            "conditions": [
+              {
+                "id": "c0ffee00-claims-if-cond-000000000001",
+                "leftValue": "={{ (() => { const output = $('Claude Haiku V3.2 — public or private').first().json.output; return output && typeof output === 'object' && !Array.isArray(output) && Array.isArray(output.products) && output.products.every(p => p && Array.isArray(p.facts)) && output.products.some(p => p.facts.length > 0) ? 'YES' : 'NO'; })() }}",
+                "rightValue": "YES",
+                "operator": {
+                  "type": "string",
+                  "operation": "equals"
+                }
+              }
+            ]
+          },
+          "options": {}
+        }
+      },
+      {
+        "id": "c0ffee00-shape-claims-0000000000001",
+        "name": "Shape send claims",
+        "type": "n8n-nodes-base.set",
+        "typeVersion": 3.4,
+        "position": [
+          2900,
+          460
+        ],
+        "parameters": {
+          "mode": "manual",
+          "includeOtherFields": false,
+          "options": {},
+          "assignments": {
+            "assignments": [
+              {
+                "id": "c0ffee00-shape-claims-field-000000001",
+                "name": "claims",
+                "type": "array",
+                "value": "={{ $('Claude Haiku V3.2 — public or private').first().json.output.products.flatMap(p => p.facts.map(kind => ({ product_id: p.product_id, kind }))) }}"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "c0ffee00-split-claims-0000000000001",
+        "name": "Split send claims",
+        "type": "n8n-nodes-base.splitOut",
+        "typeVersion": 1.1,
+        "position": [
+          3120,
+          460
+        ],
+        "parameters": {
+          "fieldToSplitOut": "claims",
+          "include": "noOtherFields",
+          "options": {}
+        }
+      },
+      {
+        "id": "c0ffee00-fact-reread-0000-0000000001",
+        "name": "Catalog fact re-read",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          3340,
+          460
+        ],
+        "onError": "continueRegularOutput",
+        "alwaysOutputData": true,
+        "credentials": {
+          "httpHeaderAuth": {
+            "id": "bpCatalogReadApiDec02",
+            "name": "BabyPark Catalog Read API"
+          }
+        },
+        "parameters": {
+          "method": "POST",
+          "url": "={{ ({ price: 'http://172.20.29.1:8092/api/catalog/read/v1/getProductPriceFact', variants: 'http://172.20.29.1:8092/api/catalog/read/v1/getVariantPriceListFact' })[$json.kind] }}",
+          "authentication": "genericCredentialType",
+          "genericAuthType": "httpHeaderAuth",
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ productId: $json.product_id }) }}",
+          "options": {
+            "timeout": 5000
+          }
+        }
+      }
+    ],
+    "connections": {
+      "Native Chatwoot AgentBot Webhook": {
+        "main": [
+          [
+            {
+              "node": "Buyer clicked dialogue with specialist?",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Buyer clicked dialogue with specialist?": {
+        "main": [
+          [
+            {
+              "node": "Read Chatwoot before native bot handoff",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Visitor incoming only?",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Read Chatwoot before native bot handoff": {
+        "main": [
+          [
+            {
+              "node": "Handoff still owned by bot?",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Handoff still owned by bot?": {
+        "main": [
+          [
+            {
+              "node": "Chatwoot native set TEAM (no fixed agent)",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Chatwoot native handoff: pending to open": {
+        "main": [
+          [
+            {
+              "node": "Verify Chatwoot assigned to human",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Visitor incoming only?": {
+        "main": [
+          [
+            {
+              "node": "Watchdog: message id only",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "Read Chatwoot owner before Claude",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Read Chatwoot owner before Claude": {
+        "main": [
+          [
+            {
+              "node": "Only pending bot or open QA human?",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Only pending bot or open QA human?": {
+        "main": [
+          [
+            {
+              "node": "Catalog status (freshness gate)",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Read owner brand_preferences": {
+        "main": [
+          [
+            {
+              "node": "Aggregate brand preferences",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Aggregate brand preferences": {
+        "main": [
+          [
+            {
+              "node": "Restore one-turn prompt without transcript persistence",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Restore one-turn prompt without transcript persistence": {
+        "main": [
+          [
+            {
+              "node": "Native DataTable rows valid?",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Native DataTable rows valid?": {
+        "main": [
+          [
+            {
+              "node": "Claude Haiku V3.2 — public or private",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Claude Haiku 5.5 (existing DEV credential)": {
+        "ai_languageModel": [
+          [
+            {
+              "node": "Claude Haiku V3.2 — public or private",
+              "type": "ai_languageModel",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Claude Haiku V3.2 — public or private": {
+        "main": [
+          [
+            {
+              "node": "Catalog send-boundary status",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Read Chatwoot before native bot handoff",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Fresh Chatwoot owner check before send": {
+        "main": [
+          [
+            {
+              "node": "Only original pending bot mode may send public?",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Only original pending bot mode may send public?": {
+        "main": [
+          [
+            {
+              "node": "Publish AI answer with specialist button",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Only original QA human mode may post private?",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Only original QA human mode may post private?": {
+        "main": [
+          [
+            {
+              "node": "Private output useful and concise?",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          []
+        ]
+      },
+      "Chatwoot native set TEAM (no fixed agent)": {
+        "main": [
+          [
+            {
+              "node": "Chatwoot native handoff: pending to open",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Private output useful and concise?": {
+        "main": [
+          [
+            {
+              "node": "Private AI suggestion to Chatwoot human",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          []
+        ]
+      },
+      "Watchdog: message id only": {
+        "main": [
+          [
+            {
+              "node": "Start silence watchdog (no wait)",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Catalog tool: search_products": {
+        "ai_tool": [
+          [
+            {
+              "node": "Claude Haiku V3.2 — public or private",
+              "type": "ai_tool",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Catalog tool: get_price": {
+        "ai_tool": [
+          [
+            {
+              "node": "Claude Haiku V3.2 — public or private",
+              "type": "ai_tool",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Catalog tool: get_variants": {
+        "ai_tool": [
+          [
+            {
+              "node": "Claude Haiku V3.2 — public or private",
+              "type": "ai_tool",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Catalog status (freshness gate)": {
+        "main": [
+          [
+            {
+              "node": "Catalog freshness age bound",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Catalog send-boundary status": {
+        "main": [
+          [
+            {
+              "node": "Structured claims to re-read?",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Final send-time fact gate": {
+        "main": [
+          [
+            {
+              "node": "Fresh Chatwoot owner check before send",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Catalog layers ready for admission?": {
+        "main": [
+          [
+            {
+              "node": "Read owner brand_preferences",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Read Chatwoot before native bot handoff",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Catalog freshness age bound": {
+        "main": [
+          [
+            {
+              "node": "Catalog layers ready for admission?",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Structured claims to re-read?": {
+        "main": [
+          [
+            {
+              "node": "Shape send claims",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Final send-time fact gate",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Shape send claims": {
+        "main": [
+          [
+            {
+              "node": "Split send claims",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Split send claims": {
+        "main": [
+          [
+            {
+              "node": "Catalog fact re-read",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Catalog fact re-read": {
+        "main": [
+          [
+            {
+              "node": "Final send-time fact gate",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Structured catalog claims": {
+        "ai_outputParser": [
+          [
+            {
+              "node": "Claude Haiku V3.2 — public or private",
+              "type": "ai_outputParser",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "saveDataSuccessExecution": "none",
+      "saveDataErrorExecution": "none",
+      "saveManualExecutions": false
+    },
+    "staticData": null,
+    "meta": null,
+    "nodeGroups": [],
+    "pinData": {},
+    "versionId": "829b97b6-9ff1-428b-87c3-0a0526661758",
+    "activeVersionId": null,
+    "versionCounter": 4,
+    "triggerCount": 1,
+    "sourceWorkflowId": null,
+    "tags": [],
+    "shared": [
+      {
+        "updatedAt": "2026-11-28T18:14:03.427Z",
+        "createdAt": "2026-11-28T18:14:03.427Z",
+        "role": "workflow:owner",
+        "workflowId": "bpAiSellerChatwootHandoffShadowNov23",
+        "projectId": "qFlziTqGRMunOw6m",
+        "project": {
+          "updatedAt": "2026-11-28T20:54:32.075Z",
+          "createdAt": "2026-11-28T16:01:47.037Z",
+          "id": "qFlziTqGRMunOw6m",
+          "name": "Stanislav Begeba <sb.mysignin@gmail.com>",
+          "type": "personal",
+          "icon": null,
+          "description": null,
+          "customTelemetryTags": [],
+          "creatorId": "b9fee382-a938-4b88-8cda-e8a72d994a11"
+        }
+      }
+    ],
+    "versionMetadata": {
+      "name": null,
+      "description": null
+    }
+  }
+]

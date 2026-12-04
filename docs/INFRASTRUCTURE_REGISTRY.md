@@ -2,7 +2,7 @@
 
 Status: EVIDENCE — NON-NORMATIVE production object inventory.
 Applies to: BabyPark integration-owned infrastructure and recovery identities.
-Supersedes: `docs/INFRASTRUCTURE_REGISTRY.md` at canonical main `d3906ea46f6d0f5cdaf64a15267c70cb9465af39`, blob `04eab6528e95453c2a6e561bc3cef04a056d9fbd`; historical entries retained below.
+Supersedes: `docs/INFRASTRUCTURE_REGISTRY.md` at campaign base `506a623f357d85afed5f60124356e5aa1c6b756f`, blob `52536d41417567a04913b895d7bed90d074447c1`.
 Last verified: 2026-12-02 for the CatalogService/exporter recovery records below; other dates remain entry-specific.
 Owner: BabyPark
 Purpose: human-readable inventory of production objects that exist outside Git or whose runtime identity/path must remain recoverable from Git.
@@ -14,6 +14,15 @@ Every manually created production object must be recorded here in the same chang
 Never store passwords, API secrets, private keys, session cookies or recovery plaintext keys in this file. Record only object identity, purpose, location, owner, expected state and where secret material is stored.
 
 `docs/CURRENT_STATE.md` records current system truth and acceptance state. This file answers a different question: **what objects exist, where are they, and why do they exist?**
+
+## 2026-12-02 — catalog read API objects (declared, not created)
+
+Draft PR #182. These objects are registered before any production start. They do not exist on the host yet. No token was generated and `babypark-catalog-read-api.service` was not installed.
+
+- Unit source: `deploy/catalog-host/systemd/babypark-catalog-read-api.service`. Installed path, when a later start is authorized: `/etc/systemd/system/babypark-catalog-read-api.service`. Storage id `catalog_read_api_unit`, status `PLANNED`.
+- Env file, when that start is authorized: `/etc/babypark-catalog-read-api.env`, root:root, mode 0600. Storage id `catalog_read_api_env`, status `PLANNED`. The token value is not recorded here. The checked-in example tells the operator to use `openssl rand -hex 32`.
+- Listener address in the example is `172.20.29.1:8092`. The catalog generation directory stays the existing `/var/lib/babypark-catalog/catalog` read-only mount. No new database is declared.
+- Server handbook copy, required at pre-start and not written by this change: `/var/backups/babypark-integration/operations/customizations/integrations/catalog/CATALOG_READ_API_PRESTART.md` on `chatwoot-fra1-01`.
 
 ## 2026-12-02 — accepted CatalogService generation and recovery objects
 
