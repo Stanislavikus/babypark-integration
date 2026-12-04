@@ -6,9 +6,10 @@ import vm from 'node:vm';
 import {
   CATALOG_MAX_AGE_MS,
   CONTACT_SENDER_CHECK,
+  MESSAGE_ID_CHECK,
   FORMAT_PARAGRAPH,
   patchWorkflow,
-  withContactSender,
+  withVisitorChecks,
 } from '../../scripts/patch-ai-seller-send-gate-workflow.mjs';
 import {
   publicDisplayText as inlinedDisplayText,
@@ -698,11 +699,13 @@ test('regression 13 (B2): notes are mandatory and status envelopes must be read-
   for (const body of wrong) assert.equal(admit(body), 'NO');
 });
 
-test('regression 14 (B3): only a Chatwoot contact passes the visitor input filter', () => {
+test('regression 14 (B3): only a Chatwoot contact with valid identifiers passes the visitor input filter', () => {
   const visitor = node('Visitor incoming only?').parameters.conditions.conditions[0].leftValue;
   assert.equal(visitor.includes(CONTACT_SENDER_CHECK), true);
+  assert.equal(visitor.includes(MESSAGE_ID_CHECK), true);
   const passes = (body) => vm.runInNewContext(visitor.slice('={{ '.length, -' }}'.length), { $json: { body } });
   const contact = {
+    id: 9001,
     account: { id: 1 },
     inbox: { id: 10 },
     conversation: { id: 501 },
@@ -724,9 +727,34 @@ test('regression 14 (B3): only a Chatwoot contact passes the visitor input filte
     null,
     undefined,
   ]) assert.equal(passes({ ...contact, sender }), 'NO', JSON.stringify(sender));
-  assert.equal(passes({ ...contact, sender: { id: 0, type: 'contact' } }), 'NO');
+  for (const sender of [{ id: 0, type: 'contact' }, { id: '77', type: 'contact' }, { id: 7.5, type: 'contact' }, { type: 'contact' }]) {
+    assert.equal(passes({ ...contact, sender }), 'NO', JSON.stringify(sender));
+  }
+  for (const id of [undefined, null, 0, -1, '9001', 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.equal(passes({ ...contact, id }), 'NO', String(id));
+  }
+  for (const patch of [{ conversation: { id: 0 } }, { conversation: undefined }, { account: { id: 2 } }, { inbox: { id: 11 } }, { message_type: 'outgoing' }, { private: true }]) {
+    assert.equal(passes({ ...contact, ...patch }), 'NO', JSON.stringify(patch));
+  }
 
-  assert.equal(withContactSender(visitor), visitor);
-  assert.throws(() => withContactSender("={{ $json.body?.event === 'message_created' ? 'YES' : 'NO' }}"), /sender id check/);
+  assert.equal(withVisitorChecks(visitor), visitor);
+  assert.throws(() => withVisitorChecks("={{ $json.body?.event === 'message_created' ? 'YES' : 'NO' }}"), /sender id check/);
+
+  assert.equal(hasEdge('Visitor incoming only?', 'Read Chatwoot owner before Claude', 0), true);
+  assert.equal(hasEdge('Visitor incoming only?', 'Watchdog: message id only', 0), true);
+  assert.deepEqual(edges().filter((edge) => edge.target === 'Watchdog: message id only').map((edge) => [edge.src, edge.outputIndex]), [['Visitor incoming only?', 0]]);
+  assert.deepEqual(node('Watchdog: message id only').parameters.assignments.assignments.map((item) => [item.name, item.value]), [
+    ['message_id', '={{ $json.body.id }}'],
+    ['conversation_id', '={{ $json.body.conversation.id }}'],
+  ]);
+  assert.equal(crypto.createHash('sha256').update(fs.readFileSync(`${EVIDENCE}/WATCHDOG_TEST_INACTIVE.json`)).digest('hex'), WATCHDOG_SHA256);
+
+  const mode = node('Restore one-turn prompt without transcript persistence').parameters.assignments.assignments.find((item) => item.name === 'mode');
+  assert.equal(mode.value, "={{ $('Read Chatwoot owner before Claude').first().json.status === 'pending' ? 'BOT_PUBLIC' : 'AGENT_INTERNAL' }}");
+  assert.equal(hasEdge(GATE, 'Fresh Chatwoot owner check before send', 0), true);
+  assert.equal(hasEdge('Fresh Chatwoot owner check before send', 'Only original pending bot mode may send public?', 0), true);
+  const condition = (name) => node(name).parameters.conditions.conditions[0].leftValue;
+  assert.equal(condition('Only original pending bot mode may send public?').includes("json.mode === 'BOT_PUBLIC') && $json.status === 'pending' && $json.meta?.assignee_type === 'AgentBot'"), true);
+  assert.equal(condition('Only original QA human mode may post private?').includes("json.mode === 'AGENT_INTERNAL') && $json.status === 'open' && $json.meta?.assignee_type === 'User'"), true);
   assert.equal(node('Buyer clicked dialogue with specialist?').parameters.conditions.conditions[0].leftValue.includes('sender'), false);
 });

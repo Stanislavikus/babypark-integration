@@ -208,7 +208,7 @@
             "conditions": [
               {
                 "id": "04d05702-e53f-57b2-9e7c-4664879e695b",
-                "leftValue": "={{ (($json.body?.account?.id === 1 && $json.body?.inbox?.id === 10 && (Number.isSafeInteger($json.body?.conversation?.id) && $json.body.conversation.id > 0)) && $json.body?.event === 'message_created' && $json.body?.message_type === 'incoming' && $json.body?.private === false && $json.body?.content_type === 'text' && $json.body?.sender?.type === 'contact' && (Number.isSafeInteger($json.body?.sender?.id) && $json.body.sender.id > 0) && typeof $json.body?.content === 'string' && $json.body.content.length > 0) ? 'YES' : 'NO' }}",
+                "leftValue": "={{ (($json.body?.account?.id === 1 && $json.body?.inbox?.id === 10 && (Number.isSafeInteger($json.body?.conversation?.id) && $json.body.conversation.id > 0)) && $json.body?.event === 'message_created' && $json.body?.message_type === 'incoming' && $json.body?.private === false && $json.body?.content_type === 'text' && $json.body?.sender?.type === 'contact' && (Number.isSafeInteger($json.body?.sender?.id) && $json.body.sender.id > 0) && (Number.isSafeInteger($json.body?.id) && $json.body.id > 0) && typeof $json.body?.content === 'string' && $json.body.content.length > 0) ? 'YES' : 'NO' }}",
                 "rightValue": "YES",
                 "operator": {
                   "type": "string",

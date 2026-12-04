@@ -81,14 +81,20 @@ export function withFormatParagraph(systemMessage) {
 const VISITOR_IF = 'Visitor incoming only?';
 const SENDER_ID_CHECK = '(Number.isSafeInteger($json.body?.sender?.id) && $json.body.sender.id > 0)';
 export const CONTACT_SENDER_CHECK = "$json.body?.sender?.type === 'contact'";
+export const MESSAGE_ID_CHECK = '(Number.isSafeInteger($json.body?.id) && $json.body.id > 0)';
 
-/** Only a Chatwoot contact may start a seller turn; agent, bot, unknown, or missing sender types stop here. */
-export function withContactSender(expression) {
+/**
+ * Only a Chatwoot contact may start a seller turn; user, agent_bot, unknown, or missing sender types stop.
+ * The message id is checked here because the watchdog receives it only through this filter.
+ */
+export function withVisitorChecks(expression) {
   if (typeof expression !== 'string' || !expression.includes(SENDER_ID_CHECK)) {
     throw new Error(`${VISITOR_IF} has no sender id check`);
   }
-  if (expression.includes(CONTACT_SENDER_CHECK)) return expression;
-  return expression.replace(SENDER_ID_CHECK, `${CONTACT_SENDER_CHECK} && ${SENDER_ID_CHECK}`);
+  let out = expression;
+  if (!out.includes(CONTACT_SENDER_CHECK)) out = out.replace(SENDER_ID_CHECK, `${CONTACT_SENDER_CHECK} && ${SENDER_ID_CHECK}`);
+  if (!out.includes(MESSAGE_ID_CHECK)) out = out.replace(SENDER_ID_CHECK, `${SENDER_ID_CHECK} && ${MESSAGE_ID_CHECK}`);
+  return out;
 }
 
 const FACT_CLAIMS = `$('${AGENT}').first().json.output.products.flatMap(p => p.facts.map(kind => ({ product_id: p.product_id, kind })))`;
@@ -166,7 +172,7 @@ export function patchWorkflow(raw) {
   const visitor = wf.nodes.find((node) => node.name === VISITOR_IF);
   const visitorCondition = visitor?.parameters?.conditions?.conditions?.[0];
   if (!visitorCondition) throw new Error(`missing ${VISITOR_IF}`);
-  visitorCondition.leftValue = withContactSender(visitorCondition.leftValue);
+  visitorCondition.leftValue = withVisitorChecks(visitorCondition.leftValue);
 
   const agent = wf.nodes.find((node) => node.name === AGENT);
   if (!agent) throw new Error(`missing ${AGENT}`);

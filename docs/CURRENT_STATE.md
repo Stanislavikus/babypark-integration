@@ -28,7 +28,7 @@ The n8n Code node has no `URL` global, so the product-URL check runs as a strict
 Technical checks on `2ba29e1` passed on the rehearsal (1375/1375). HEAVY R1 by ChatGPT returned AMEND with three BLOCKER groups, fixed in one package:
 - **B1:** every fact response must be a complete B1 `FACT` of the requested operation, error items refuse, and price and variant list must agree.
 - **B2:** `notes` is mandatory, and snapshots must be `status` envelopes.
-- **B3:** only a Chatwoot contact passes the input filter.
+- **B3:** only a Chatwoot contact with valid identifiers passes the input filter. The watchdog, `turn.mode`, and the owner re-check before sending are unchanged.
 
 These are regressions 12–14 in the traceability record.
 
