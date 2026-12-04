@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Store:etc/config.xsd">
+    <default>
+        <babypark_personal_offers>
+            <general>
+                <enabled>0</enabled>
+                <policy_path>auto_discount</policy_path>
+            </general>
+        </babypark_personal_offers>
+    </default>
+</config>

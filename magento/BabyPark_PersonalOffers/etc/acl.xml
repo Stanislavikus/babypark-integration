@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:Acl/etc/acl.xsd">
+    <acl>
+        <resources>
+            <resource id="Magento_Backend::admin">
+                <resource id="BabyPark_PersonalOffers::personal_offers" title="BabyPark Personal Offers" sortOrder="90">
+                    <resource id="BabyPark_PersonalOffers::config" title="Configuration"/>
+                    <resource id="BabyPark_PersonalOffers::queue" title="Offer queue"/>
+                </resource>
+            </resource>
+        </resources>
+    </acl>
+</config>
