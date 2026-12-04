@@ -31,7 +31,8 @@ final class DrupalParityOracleTest extends TestCase
             $scenario = json_decode($raw, true, flags: JSON_THROW_ON_ERROR);
             $id = (string) ($scenario['id'] ?? basename($file, '.json'));
 
-            $expected = $scenario['drupal_reference']
+            $expected = $scenario['expected_drupal_result']
+                ?? $scenario['drupal_reference']
                 ?? $scenario['drupal_expected']
                 ?? $scenario['expected']
                 ?? null;

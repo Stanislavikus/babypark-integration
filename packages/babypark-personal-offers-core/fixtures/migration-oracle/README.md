@@ -2,13 +2,15 @@
 
 Drupal parity tests read scenario inputs and **recorded Drupal execution results** from the approved portability archive:
 
-`babypark-v16-magento-migration-final-20261204.tar.gz`  
-SHA-256: `d002304978f85f9a9a85e0c67912516e7d2d912d49197e939e7f7b01a8d5cca0`
+Cursor handoff: `babypark_v16_cursor_oracle_handoff_20261204.tar.gz`  
+SHA-256: `790a7a3a8f63d3206f58f641b30d73ebd921718f73ed19d9a89f29c181ada5f7`
+
+Derived from owner source snapshot SHA-256: `d002304978f85f9a9a85e0c67912516e7d2d912d49197e939e7f7b01a8d5cca0` (not committed to public git).
 
 This directory is **not** committed (see `.gitignore`). Install fixtures from a verified archive:
 
 ```bash
-./scripts/v16-extract-migration-oracle.sh /path/to/babypark-v16-magento-migration-final-20261204.tar.gz
+./scripts/v16-extract-migration-oracle.sh /path/to/babypark_v16_cursor_oracle_handoff_20261204.tar.gz
 ```
 
 Expected layout after extraction:

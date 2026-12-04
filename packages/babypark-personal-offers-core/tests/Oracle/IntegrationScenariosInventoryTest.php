@@ -35,11 +35,12 @@ final class IntegrationScenariosInventoryTest extends TestCase
         foreach ($scenarios as $index => $row) {
             self::assertIsArray($row, 'integration row ' . $index);
             self::assertArrayHasKey('id', $row);
-            self::assertArrayHasKey('status', $row);
+            $verification = $row['verification'] ?? null;
+            self::assertIsArray($verification);
             self::assertSame(
-                'NOT_EXECUTABLE',
-                $row['status'],
-                'Integration scenario ' . ($row['id'] ?? $index) . ' must stay NOT_EXECUTABLE in this milestone',
+                'source_confirmed_only',
+                $verification['status'] ?? null,
+                'Integration scenario ' . ($row['id'] ?? $index) . ' must stay NOT_EXECUTABLE (source_confirmed_only)',
             );
         }
     }

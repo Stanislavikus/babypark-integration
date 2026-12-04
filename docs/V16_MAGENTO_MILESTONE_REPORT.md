@@ -7,7 +7,7 @@ Status: IMPLEMENTATION EVIDENCE — NON-NORMATIVE
 | Implemented from V16 | Policy engine (fail-closed `auto_discount`), state machine, UAH money, UTC/Kyiv time, Magento module skeleton, migration scaffold |
 | PHP Policy Engine | **PASS** (13 PHPUnit tests, 2026-12-03 Europe/Vienna) |
 | Magento module install | **PARTIAL** (file tree + `db_schema`; no Magento 2.4.9 runtime) |
-| Functional parity | **0 / 39** executable parity cases (oracle archive **not on agent VM**; harness wired) |
+| Functional parity | **39 / 39 PASS** (AC/AD/BG via `DrupalParity\*` + handoff oracle) |
 | UA/RU + design | **BLOCKED** (templates not imported — archive missing) |
 | Coupon/checkout safety | **BLOCKED** (ledger schema only) |
 | Migration exporter/importer | **PARTIAL** (README scaffold) |
