@@ -903,3 +903,62 @@ test('regression 15 (R2): normalized identities are denied across separators and
     output, steps, items: [variantFact(product.product_id, [{ ...rows[0], label: 'Blue JH-BLK' }])],
   }), 'FACT_NOT_RENDERABLE:' + product.product_id);
 });
+
+
+test('regression 16 (R2): catalog names stay blocked across glued words, connectors, and Unicode confusables', () => {
+  const product = { ...HUB, product_id: 'ProductAlpha', title: 'Joolz Hub', brand: 'Joolz' };
+  const steps = [searchStep([product])];
+  const attacks = [
+    { lang: 'uk', text: 'Модель Joolz Hubлюбителям [P1].' },
+    { lang: 'uk', text: 'Модель Joolz для Hub [P1].' },
+    { lang: 'uk', text: 'Модель Joolzдля Hub [P1].' },
+    { lang: 'uk', text: 'Модель Jооlz Hub [P1].' },
+    { lang: 'ru', text: 'Модель Jooӏz Hubлюбителям [P1].' },
+  ];
+  for (const attack of attacks) {
+    const output = {
+      ...attack,
+      products: [{ slot: 'P1', product_id: product.product_id, facts: [] }],
+      notes: [],
+    };
+    assert.equal(schemaAccepts(SCHEMA, output), true, attack.text);
+    refused(runGate({ output, steps }), 'SELLER_TEXT_CATALOG_IDENTITY');
+  }
+
+  const singleTokenProduct = { ...HUB, product_id: 'single-product', title: 'CybexBeezy', brand: 'Cybex' };
+  const singleTokenAttack = { lang: 'ru', text: 'Оберіть CybeхBeezy.', products: [], notes: [] };
+  assert.equal(schemaAccepts(SCHEMA, singleTokenAttack), true);
+  refused(runGate({
+    output: singleTokenAttack,
+    steps: [searchStep([singleTokenProduct])],
+  }), 'SELLER_TEXT_CATALOG_IDENTITY');
+
+  const caseFoldedMapProduct = { ...HUB, product_id: 'maclaren-product', title: 'Maclaren', brand: 'Maclaren' };
+  const caseFoldedMapAttack = { lang: 'uk', text: 'Модель rnaclaren.', products: [], notes: [] };
+  assert.equal(schemaAccepts(SCHEMA, caseFoldedMapAttack), true);
+  refused(runGate({
+    output: caseFoldedMapAttack,
+    steps: [searchStep([caseFoldedMapProduct])],
+  }), 'SELLER_TEXT_CATALOG_IDENTITY');
+
+  const internal = {
+    lang: 'uk',
+    text: 'Уточнити: перевірити модель Jооlz для Hubлюбителям.',
+    products: [],
+    notes: [],
+  };
+  assert.equal(schemaAccepts(SCHEMA, internal), true);
+  refused(runGate({ mode: 'AGENT_INTERNAL', output: internal, steps }), 'SELLER_TEXT_CATALOG_IDENTITY', 'AGENT_INTERNAL');
+
+  const idAttack = { lang: 'ru', text: 'Код товару PrоductAlpha.', products: [], notes: [] };
+  assert.equal(schemaAccepts(SCHEMA, idAttack), true);
+  refused(runGate({ output: idAttack, steps }), 'SELLER_TEXT_CATALOG_IDENTITY');
+
+  for (const consultation of [
+    { lang: 'uk', text: 'Joolz має легкі моделі для міста. Яка ширина дверей ліфта?' },
+    { lang: 'ru', text: 'Joolz предлагает легкие модели для города. Какая ширина дверей лифта?' },
+  ]) {
+    const result = runGate({ output: { ...consultation, products: [], notes: [] }, steps });
+    assert.equal(result.authorized, true, consultation.text);
+  }
+});

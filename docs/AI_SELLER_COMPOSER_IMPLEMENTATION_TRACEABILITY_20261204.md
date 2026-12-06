@@ -86,3 +86,42 @@ Regression 15 now has five separate property-based target classes (SKU, short SK
 Focused development verification on Node 24.21.0 passed 28/28 tests, including the actual exported Code node and patcher idempotence. This is not the final formal gate. The stable candidate's manifest-bound clean `npm ci`, root `npm test`, and exhaustive HEAVY R1 remain pending; R2 must be a separate context-isolated review after R1 ZERO. Production and merge are outside this campaign.
 
 This document does not authorize merge, installation, activation, or buyer traffic.
+
+
+## R2 correction — attached names and Unicode confusables (2026-12-06)
+
+Status: corrected in the inactive candidate; full root verification, isolated HEAVY review, and affected Inbox 10 functional scenarios are still required before READY_FOR_OWNER_TEST_ACCEPTANCE. This section records the incremental correction to the existing composer only.
+
+### Reproduced failures
+
+On the exact saved v8 gate and the inactive workflow candidate, the deterministic reproduction Модель Joolz Hubлюбителям [P1]. returned authorized: true. The model name ended in the middle of a letter token, so the former two-sided token-boundary check missed it. The saved candidate's hand-written Cyrillic table also blocked Jооlz Hub but did not cover the exact standardized skeleton mappings. A connector form, Joolz для Hub, was another accepted spelling of the catalog name.
+
+These checks were run against the saved workflow JSON in a local vm sandbox; they did not create an n8n execution or a Chatwoot message.
+
+### Correction
+
+- A static, filtered copy of Unicode 18.0.0 confusables.txt maps ASCII alphanumerics and U+0400–U+04FF letters/digits used by the output schema. The source is the official Unicode data file: https://www.unicode.org/Public/18.0.0/security/confusables.txt. This is a deliberately bounded subset, not a claim that the composer implements every UTS #39 profile.
+- Identity keys apply NFKC, NFD, removal of default-ignorable code points, the filtered mapping, and case folding. Both the original-case skeleton and the lowercased-before-mapping skeleton are checked, so case-insensitive comparison survives Unicode mappings whose upper/lower source entries differ. Catalog IDs and free text are checked under both skeleton forms and the existing normalized key.
+- Multi-token catalog names also match when a name token touches a neighboring word on either edge. A bounded list of Ukrainian/Russian connectors between catalog name tokens is recognized, including when the connector is joined to the preceding token. Single-token names retain two-sided boundary checks.
+- Structural [P1] and [P2] markers are removed before the identity scan. The same deny-only catalog inputs, send-generation facts, safe fallback, and private SKIP behavior remain in use. No dependency, network request, persistence, or new fact authority was added.
+
+### Regression coverage
+
+Regression 16 now verifies:
+
+- glued suffix: Joolz Hubлюбителям;
+- separated and joined connector: Joolz для Hub, Joolzдля Hub;
+- Cyrillic look-alikes in a multi-token name and a single-token name;
+- a mixed-script product ID in public text;
+- refusal in both public and private modes;
+- ordinary Ukrainian/Russian consultation that mentions only the brand remains authorized.
+
+The regression also covers the official ASCII m → rn mapping when the catalog identity begins with uppercase M. It executes the generated Final send-time fact gate from the checked-in inactive export. Existing regressions 1–15 and the accepted v3.2 R2 prompt/model assertions remain in place.
+
+### Candidate lineage
+
+Input candidate from chatwoot-fra1-01: SHA-256 f9ddf8da7e3f37383e132ef26775bf3721b9dc4f30491c92876ff24ca620dee7, workflow bpAiSellerChatwootHandoffShadowNov23, inactive, 37 nodes. Output candidate SHA-256 ce02cd82943c3b10426e11abbcd15cf0a72f4680c7ec78da6a1c9a783fb00361; a structural diff confirms the only changed path is Final send-time fact gate.parameters.jsCode. The original candidate remains available for rollback. The regenerated checked-in fixture SHA-256 is ebc4be753b7b21dc4be7ebe9d44f7ea64cd438c00c625da29c7cf351b68e32a9.
+
+### Verification status at section creation
+
+The initial root npm test run completed 1,353/1,354 tests; its sole failure was the existing no-HTTP-in-Code-node assertion because the source comment contained the Unicode data URL. The URL was removed from the embedded source comment and the provenance is recorded above. The focused Seller tests then passed 29/29. The full root npm test must be rerun on the final exact commit/tree, followed by isolated HEAVY review and only then the three v8-affected Inbox 10 scenarios. No candidate has been imported or activated in n8n by this change.

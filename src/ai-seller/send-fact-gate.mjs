@@ -232,67 +232,160 @@ function parseObservation(observation) {
   return value && typeof value === 'object' ? [value] : [];
 }
 
-// Catalog identities and checked text use one NFKC, case-insensitive key.
-// Separators are ignored so a known ID remains recognizable when punctuation,
-// whitespace, or case changes are inserted. Unknown natural-language claims
-// remain in the §4.1 item 5 functional acceptance path.
-function normalizedIdentity(value) {
-  if (typeof value !== 'string') {
-    return { key: '', literalKey: '', parts: [], boundaries: new Set(), hasSeparator: false };
-  }
-  const folded = value.normalize('NFKC').toLowerCase();
-  // U+02BC MODIFIER LETTER APOSTROPHE is allowed by the output schema as a
-  // separator, although Unicode classifies it as a letter.
-  const comparable = folded.replace(/\u02bc/gu, '');
-  const parts = comparable.match(/[\p{L}\p{N}\p{M}]+/gu) ?? [];
-  const key = parts.join('');
-  // Preserve token boundaries so short IDs do not match inside unrelated words.
+// Filtered from Unicode 18.0.0 confusables.txt for ASCII alphanumerics and
+// U+0400..U+04FF letters/digits accepted by the seller output schema.
+const IDENTITY_CONFUSABLES = Object.freeze({
+  "0": "O", "1": "l", "I": "l", "m": "rn", "Є": "Ꞓ", "Ѕ": "S",
+  "І": "l", "Ј": "J", "А": "A", "Б": "b̄", "В": "B", "Г": "Γ",
+  "Е": "E", "З": "3", "К": "K", "Л": "Ʌ", "М": "M", "Н": "H",
+  "О": "O", "П": "Π", "Р": "P", "С": "C", "Т": "T", "У": "Y",
+  "Ф": "Φ", "Х": "X", "Ы": "bl", "Ь": "b", "Ю": "lO", "а": "a",
+  "б": "6", "в": "ʙ", "г": "r", "е": "e", "з": "ɜ", "и": "ᴎ",
+  "к": "ĸ", "м": "ʍ", "н": "ʜ", "о": "o", "п": "π", "р": "p",
+  "с": "c", "т": "ᴛ", "у": "y", "ф": "ɸ", "х": "x", "ш": "w",
+  "ъ": "ˉb", "ы": "ƅi", "ь": "ƅ", "я": "ᴙ", "є": "ꞓ", "ѕ": "s",
+  "і": "i", "ј": "j", "ћ": "h̵", "џ": "u̩", "ѡ": "w", "Ѣ": "b̵",
+  "ѣ": "b̵", "Ѱ": "Ψ", "ѱ": "ψ", "Ѳ": "O̵", "ѳ": "o̵", "Ѵ": "V",
+  "ѵ": "v", "Ѹ": "Oy", "ѹ": "oy", "Ѽ": "Ѡ҆҇", "ѽ": "w҆҇", "Ҋ": "Й̦",
+  "ҋ": "ᴎ̦̆", "Ҍ": "b̵", "ҍ": "b̵", "Ґ": "Γ'", "ґ": "r'", "Ғ": "Γ̵",
+  "ғ": "r̵", "Җ": "Ж̩", "җ": "ж̩", "Ҙ": "3̦", "ҙ": "ɜ̦", "Қ": "K̩",
+  "қ": "ĸ̩", "Ҟ": "K̵", "ҟ": "ĸ̵", "Ң": "H̩", "ң": "ʜ̩", "Ҫ": "C̦",
+  "ҫ": "c̦", "Ҭ": "T̩", "ҭ": "ᴛ̩", "Ү": "Y", "ү": "y", "Ұ": "Y̵",
+  "ұ": "y̵", "Ҳ": "X̩", "Һ": "h", "һ": "h", "ҽ": "e", "Ҿ": "Ҽ̨",
+  "ҿ": "ę", "Ӏ": "l", "Ӆ": "Ʌ̦", "ӆ": "л̦", "Ӈ": "H̦", "ӈ": "ʜ̦",
+  "Ӊ": "H̦", "ӊ": "ʜ̦", "Ӌ": "Ҷ", "ӌ": "ҷ", "Ӎ": "M̦", "ӎ": "ʍ̦",
+  "ӏ": "l", "Ӕ": "AE", "ӕ": "ae", "Ә": "Ə", "ә": "ǝ", "Ӡ": "3",
+  "ӡ": "ȝ", "Ө": "O̵", "ө": "o̵"
+});
+const MODEL_NAME_JOINERS = Object.freeze([
+  'і', 'и', 'та', 'для', 'з', 'зі', 'із', 'у', 'в', 'на', 'до', 'від',
+  'без', 'с', 'по', 'от', 'под', 'над', 'про', 'за', 'между', 'межи',
+]);
+
+function identitySkeleton(value, lowercaseBeforeMapping = false) {
+  let decomposed = value.normalize('NFKC').normalize('NFD')
+    .replace(/\p{Default_Ignorable_Code_Point}/gu, '');
+  if (lowercaseBeforeMapping) decomposed = decomposed.toLowerCase().normalize('NFD');
+  const mapped = [...decomposed].map((character) => IDENTITY_CONFUSABLES[character] ?? character).join('');
+  return mapped.toLowerCase().normalize('NFD');
+}
+
+function identityBoundaries(parts) {
   const boundaries = new Set([0]);
   let offset = 0;
   for (const part of parts) {
     offset += part.length;
     boundaries.add(offset);
   }
+  return boundaries;
+}
+
+// Compare both the case-sensitive Unicode 18 skeleton and a lowercased
+// skeleton. The latter preserves the existing case-insensitive identity rule
+// when the official table has different upper/lower source mappings.
+function normalizedIdentity(value) {
+  if (typeof value !== 'string') {
+    return {
+      key: '', skeletonKey: '', lowerSkeletonKey: '', literalKey: '',
+      parts: [], skeletonParts: [], lowerSkeletonParts: [],
+      boundaries: new Set(), skeletonBoundaries: new Set(), lowerSkeletonBoundaries: new Set(),
+      hasSeparator: false,
+    };
+  }
+  const folded = value.normalize('NFKC').toLowerCase();
+  // U+02BC MODIFIER LETTER APOSTROPHE is allowed by the output schema as a
+  // separator, although Unicode classifies it as a letter.
+  const comparable = folded.replace(/\u02bc/gu, '');
+  const parts = comparable.match(/[\p{L}\p{N}\p{M}]+/gu) ?? [];
+  const skeletonComparable = identitySkeleton(value).replace(/\u02bc/gu, '');
+  const skeletonParts = skeletonComparable.match(/[\p{L}\p{N}\p{M}]+/gu) ?? [];
+  const lowerSkeletonComparable = identitySkeleton(value, true).replace(/\u02bc/gu, '');
+  const lowerSkeletonParts = lowerSkeletonComparable.match(/[\p{L}\p{N}\p{M}]+/gu) ?? [];
   return {
-    key,
+    key: parts.join(''),
+    skeletonKey: skeletonParts.join(''),
+    lowerSkeletonKey: lowerSkeletonParts.join(''),
     literalKey: folded,
     parts,
-    boundaries,
+    skeletonParts,
+    lowerSkeletonParts,
+    boundaries: identityBoundaries(parts),
+    skeletonBoundaries: identityBoundaries(skeletonParts),
+    lowerSkeletonBoundaries: identityBoundaries(lowerSkeletonParts),
     hasSeparator: /[^\p{L}\p{N}\p{M}]/u.test(folded) || folded.includes('\u02bc'),
   };
 }
 
-function containsNormalizedIdentity(value, key, allowSubstring = false) {
-  const candidate = normalizedIdentity(value);
-  if (!candidate.key || !key) return false;
+function containsNormalizedKey(
+  candidate, key, allowSubstring = false, skeleton = false, allowSingleBoundary = false, lowercaseSkeleton = false,
+) {
+  const candidateKey = skeleton
+    ? (lowercaseSkeleton ? candidate.lowerSkeletonKey : candidate.skeletonKey)
+    : candidate.key;
+  const boundaries = skeleton
+    ? (lowercaseSkeleton ? candidate.lowerSkeletonBoundaries : candidate.skeletonBoundaries)
+    : candidate.boundaries;
+  if (!candidateKey || !key) return false;
   let offset = 0;
-  while (offset <= candidate.key.length - key.length) {
-    const found = candidate.key.indexOf(key, offset);
+  while (offset <= candidateKey.length - key.length) {
+    const found = candidateKey.indexOf(key, offset);
     if (found < 0) return false;
     const end = found + key.length;
-    if (allowSubstring || (candidate.boundaries.has(found) && candidate.boundaries.has(end))) return true;
+    const startsAtBoundary = boundaries.has(found);
+    const endsAtBoundary = boundaries.has(end);
+    if (allowSubstring || (startsAtBoundary && endsAtBoundary)
+      || (allowSingleBoundary && (startsAtBoundary || endsAtBoundary))) return true;
     offset = found + 1;
+  }
+  return false;
+}
+
+function containsModelNameWithJoiners(value, identity, lowercaseSkeleton = false) {
+  const identityParts = lowercaseSkeleton ? identity.lowerSkeletonParts : identity.skeletonParts;
+  if (identityParts.length < 2) return false;
+  const candidate = normalizedIdentity(value);
+  const candidateKey = lowercaseSkeleton ? candidate.lowerSkeletonKey : candidate.skeletonKey;
+  const candidateBoundaries = lowercaseSkeleton ? candidate.lowerSkeletonBoundaries : candidate.skeletonBoundaries;
+  if (!candidateKey) return false;
+  const joiners = MODEL_NAME_JOINERS.map((part) => {
+    const normalized = normalizedIdentity(part);
+    return lowercaseSkeleton ? normalized.lowerSkeletonKey : normalized.skeletonKey;
+  }).filter((part) => part !== '').sort((left, right) => right.length - left.length);
+  const connector = joiners.length ? '(?:' + joiners.join('|') + ')' : '(?!)';
+  const pattern = identityParts.join('(?:' + connector + ')?');
+  const matcher = new RegExp(pattern, 'gu');
+  for (const match of candidateKey.matchAll(matcher)) {
+    const start = match.index;
+    const end = start + match[0].length;
+    if (candidateBoundaries.has(start) || candidateBoundaries.has(end)) return true;
   }
   return false;
 }
 
 function catalogIdentityGuard(products, intermediateSteps, bound) {
   const ids = new Map();
+  const skeletonIds = new Map();
+  const lowerSkeletonIds = new Map();
   const literalIds = new Set();
-  const names = new Set();
+  const names = new Map();
+  const rememberId = (collection, key, allowSubstring) => {
+    if (key) collection.set(key, allowSubstring || collection.get(key) === true);
+  };
   const addId = (id) => {
     if (typeof id !== 'string' || id.trim() === '') return;
     const normalized = normalizedIdentity(id);
     if (normalized.key) {
       const allowSubstring = !normalized.hasSeparator && normalized.key.length >= 3;
-      ids.set(normalized.key, allowSubstring || ids.get(normalized.key) === true);
+      rememberId(ids, normalized.key, allowSubstring);
+      rememberId(skeletonIds, normalized.skeletonKey, allowSubstring);
+      rememberId(lowerSkeletonIds, normalized.lowerSkeletonKey, allowSubstring);
     } else if (normalized.literalKey.length >= 3) {
       literalIds.add(normalized.literalKey);
     }
   };
   const addName = (parts) => {
-    const key = parts.join('');
-    if (key) names.add(key);
+    const identity = normalizedIdentity(parts.join(' '));
+    if (identity.key) names.set(identity.key, identity);
   };
   const addNavigation = (row) => {
     if (!row || typeof row !== 'object') return;
@@ -305,7 +398,7 @@ function catalogIdentityGuard(products, intermediateSteps, bound) {
     const brand = normalizedIdentity(row.brand).parts;
     if (brand.length) {
       for (let i = 0; i + brand.length < title.length; i += 1) {
-        if (brand.every((part, j) => title[i + j] === part)) {
+        if (brand.every((part, j) => part === title[i + j])) {
           addName(title.slice(i, i + brand.length + 1));
         }
       }
@@ -338,11 +431,25 @@ function catalogIdentityGuard(products, intermediateSteps, bound) {
     if (typeof value !== 'string') return false;
     const normalized = normalizedIdentity(value);
     if ([...ids].some(([identity, allowSubstring]) =>
-      containsNormalizedIdentity(value, identity, allowSubstring))) return true;
+      containsNormalizedKey(normalized, identity, allowSubstring))
+      || [...skeletonIds].some(([identity, allowSubstring]) =>
+        containsNormalizedKey(normalized, identity, allowSubstring, true))
+      || [...lowerSkeletonIds].some(([identity, allowSubstring]) =>
+        containsNormalizedKey(normalized, identity, allowSubstring, true, false, true))) return true;
     return [...literalIds].some((identity) => normalized.literalKey.includes(identity));
   };
-  const hasName = (value) => typeof value === 'string'
-    && [...names].some((identity) => containsNormalizedIdentity(value, identity));
+  const hasName = (value) => {
+    if (typeof value !== 'string') return false;
+    const normalized = normalizedIdentity(value);
+    return [...names.values()].some((identity) => {
+      const allowSingleBoundary = identity.parts.length > 1;
+      return containsNormalizedKey(normalized, identity.key, false, false, allowSingleBoundary)
+        || containsNormalizedKey(normalized, identity.skeletonKey, false, true, allowSingleBoundary)
+        || containsNormalizedKey(normalized, identity.lowerSkeletonKey, false, true, allowSingleBoundary, true)
+        || containsModelNameWithJoiners(value, identity)
+        || containsModelNameWithJoiners(value, identity, true);
+    });
+  };
   return { hasId, hasName };
 }
 
