@@ -14,12 +14,11 @@ function linkBAliasToPath(alias) {
   return alias.startsWith('/') ? alias : `/${alias}`;
 }
 
-function linkBStorefrontPublicPath(language, path) {
-  const prefix = LINK_B_LANGUAGE_PUBLIC_PATH_PREFIXES[language];
-  if (prefix === undefined) {
+export function linkBStorefrontPublicPath(language, path) {
+  if (!Object.hasOwn(LINK_B_LANGUAGE_PUBLIC_PATH_PREFIXES, language)) {
     throw new Error(`Unsupported storefront language for public URL: ${language}`);
   }
-  return `${prefix}${path}`;
+  return `${LINK_B_LANGUAGE_PUBLIC_PATH_PREFIXES[language]}${path}`;
 }
 
 function linkBLocalizedPublicUrl(publicSiteUrl, { language, alias, nid }) {

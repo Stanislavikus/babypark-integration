@@ -1,44 +1,18 @@
-# Task D — required verification manifest (Agreement §7.0a)
+# Task D — gate manifest location (PR #185)
 
-Status: EVIDENCE — gate commands for PR #185 HEAVY campaign
-Applies to: branch `cursor/ru-urls-exporter-d-c638`
-Supersedes: prior manifest revisions on this branch (stale HEAD/parent binding, STANDARD tier, Node 22)
+Status: EVIDENCE — pointer only; normative manifest bytes live **outside** the reviewed Git tree (Agreement §7.0a).
+Applies to: HEAVY campaign PR #185
+Supersedes: in-repository manifest revisions that embedded `CAMPAIGN_HEAD_OID` / self-referential digests
 
-Normalization: UTF-8, LF, final newline.
+The authoritative frozen manifest and verification results for each campaign HEAD are stored under:
 
-## Governance tuple
-
-- Repository: `Stanislavikus/babypark-integration`
-- `CAMPAIGN_BASE_OID`: `61723a66dd6564977ff047807e8a1701fbc5cd3d`
-- `CAMPAIGN_BASE_TREE_OID`: `ae4389d154078a96881dfb91507c4db5803b25ec`
-- Agreement blob SHA-256: `71387512737ed4ea3b94bce1c6a0f0fac694d0acc500b617df00724043e510da`
-
-## Toolchain
-
-- Node: `>=24.21.0 <25` (exporter `engines`)
-- Dependencies: `npm ci` at repository root and `apps/drupal-exporter` before suites
-- Fresh outputs; no reuse of prior `node_modules` across manifest rerun
-
-## Mandatory commands (exact)
-
-Set `CAMPAIGN_BASE_OID=61723a66dd6564977ff047807e8a1701fbc5cd3d` and execute on campaign HEAD:
-
-1. `git diff --check "${CAMPAIGN_BASE_OID}..HEAD"`
-2. `git diff --name-status "${CAMPAIGN_BASE_OID}..HEAD"`
-3. `cd apps/drupal-exporter && npm ci && npm test`
-4. `cd ../.. && npm ci && npm test`
-
-## Classification gate
-
-Manifest invalid if campaign documents label **STANDARD** without owner-agreed reclassification. Task D authoritative class: **HEAVY**.
-
-## Campaign HEAD binding (frozen at AMEND R1 close)
-
-```
-CAMPAIGN_HEAD_OID=298ca8350a991fc8208c2561e105c19fae540b63
-CAMPAIGN_TREE_OID=cd1ec9028d7e94fb83d928c7fcb0c85c22ee76c6
+```text
+/opt/cursor/artifacts/babypark-task-d-pr185-gate/
 ```
 
-Terminal command results: `docs/evidence/D_ru_urls_exporter_v1/VERIFICATION_RESULTS_AMEND_R1.md`.
+Files (per HEAD freeze):
 
-Manifest file SHA-256 is recorded in the PR body at review freeze (computed on these exact bytes; do not embed self-referential hash in this file).
+- `REQUIRED_VERIFICATION_MANIFEST.md` — command list, toolchain, path classification, manifest SHA-256
+- `VERIFICATION_RESULTS.md` — terminal outcomes, RED/GREEN notes, `git diff` evidence
+
+The PR description names the exact `HEAD_OID`, `TREE_OID`, `BASE_OID`, and manifest content SHA-256 for the independent review pass. Do not treat this pointer file as gate bytes.

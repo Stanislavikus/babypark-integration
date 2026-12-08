@@ -12,11 +12,10 @@ function aliasToPath(alias) {
 }
 
 function storefrontPublicPath(language, path) {
-  const prefix = LANGUAGE_PUBLIC_PATH_PREFIXES[language];
-  if (prefix === undefined) {
+  if (!Object.hasOwn(LANGUAGE_PUBLIC_PATH_PREFIXES, language)) {
     throw new Error(`Unsupported storefront language for public URL: ${language}`);
   }
-  return `${prefix}${path}`;
+  return `${LANGUAGE_PUBLIC_PATH_PREFIXES[language]}${path}`;
 }
 
 export function resolveUrl(node, aliases, publicSiteUrl) {

@@ -18,9 +18,9 @@ Access deviation (resolved): initial implementation lacked server SSH; AMEND R1 
 
 | Requirement | Where | Verification | Fail-closed | Durable state |
 |---|---|---|---|---|
-| RU URL with `/ru` (alias, `und`, `/node`) | `constants.mjs` `LANGUAGE_PUBLIC_PATH_PREFIXES`; `localized.mjs` `resolveUrl` | `core.test.mjs` URL regression | Unsupported language → `UNSUPPORTED_LANGUAGE` blocker | New catalog generation URLs |
+| RU URL with `/ru` (alias, `und`, `/node`) | `constants.mjs` `LANGUAGE_PUBLIC_PATH_PREFIXES`; `localized.mjs` `resolveUrl` with `Object.hasOwn` on prefix map | `core.test.mjs` URL regression | Unsupported / prototype-chain language keys → `UNSUPPORTED_LANGUAGE` blocker | New catalog generation URLs |
 | UK URL unchanged (incl. alias edge inputs) | same | `core.test.mjs` | — | No UK change |
-| Link B independently enforces rule | `link-b/verifier.mjs` inline map + `LINK_B_VERIFIER_VERSION` 3 | `catalog-link-b.test.mjs` PASS + RU/UK negative projection tests; forbidden import test | `LINK_B_PROJECTION_MISMATCH` | None |
+| Link B independently enforces rule | `link-b/verifier.mjs` inline map + `Object.hasOwn`; `LINK_B_VERIFIER_VERSION` 3 | `catalog-link-b.test.mjs`; `catalog-link-b-language-prefix.test.mjs` | `LINK_B_PROJECTION_MISMATCH` / thrown on bad language key | None |
 | No new deps / network | diff | `no-http.test.mjs`; manifest `name-status` | — | None |
 | Identity, prices, stock, formats unchanged | outside URL paths | root + exporter `npm test` | — | None |
 

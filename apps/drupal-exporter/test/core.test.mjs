@@ -169,14 +169,27 @@ test('URL alias lookup, /node/<nid> fallback, RU/UK prefixes, und alias, bilingu
   assert.notEqual(byId('50').localized.ru.url, byId('50').localized.uk.url);
 });
 
-test('resolveUrl fail-closed for unsupported storefront language', () => {
-  const result = resolveUrl(
-    { nid: 99, language: 'de' },
-    [{ pid: 1, alias: 'x', language: 'de', nid: 99 }],
-    'https://babypark.ua',
+test('resolveUrl fail-closed for languages outside prefix map (incl. prototype keys)', () => {
+  for (const language of ['de', 'constructor', 'toString', '__proto__']) {
+    const result = resolveUrl(
+      { nid: 99, language },
+      [{ pid: 1, alias: 'x', language, nid: 99 }],
+      'https://babypark.ua',
+    );
+    assert.equal(result.error?.code, BLOCKER_CODES.UNSUPPORTED_LANGUAGE, language);
+  }
+  assert.equal(
+    resolveUrl({ nid: 1, language: 'ru' }, [], 'https://babypark.ua').url,
+    'https://babypark.ua/ru/node/1',
   );
-  assert.ok(result.error);
-  assert.equal(result.error.code, BLOCKER_CODES.UNSUPPORTED_LANGUAGE);
+  assert.equal(
+    resolveUrl(
+      { nid: 2, language: 'uk' },
+      [{ pid: 1, alias: 'slug', language: 'uk', nid: 2 }],
+      'https://babypark.ua',
+    ).url,
+    'https://babypark.ua/slug',
+  );
 });
 
 test('product group id uses tnid when present', () => {
