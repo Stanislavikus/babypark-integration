@@ -29,10 +29,9 @@ Node: `v22.23.5` (environment default; exporter `package.json` requests `>=24.21
 
 ```
 BASE_OID=61723a66dd6564977ff047807e8a1701fbc5cd3d
-HEAD_OID=958ae69614c360e0ec707881bcca5de426dbe23f
-TREE_OID=2079d4467b39318b67160a41c99acb53ef194a81
-MANIFEST_SHA256=22354b8c17fc6c5838a92baa22ffbfd63e27f7026274ec348d531072cc3744c4
+HEAD_OID=889460629f89e91c402d08162e71b77e41f610ca
+TREE_OID=f33438869a62428802ae736cae5a256ea666a40a
 AGREEMENT_BLOB_SHA256=71387512737ed4ea3b94bce1c6a0f0fac694d0acc500b617df00724043e510da
 ```
 
-Note: if this manifest file changes after HEAD `958ae69`, recompute `MANIFEST_SHA256` on the final bytes before review freeze.
+Record `MANIFEST_SHA256` on the exact committed manifest bytes at review freeze (see Draft PR body).
