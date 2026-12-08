@@ -35,8 +35,8 @@ Manifest invalid if campaign documents label **STANDARD** without owner-agreed r
 ## Campaign HEAD binding (frozen at AMEND R1 close)
 
 ```
-CAMPAIGN_HEAD_OID=5f9699970d469f1ab8f95736d9bdb3e797f4d162
-CAMPAIGN_TREE_OID=0f7be5a08784166cd5d46464c12c7eada2f766ca
+CAMPAIGN_HEAD_OID=298ca8350a991fc8208c2561e105c19fae540b63
+CAMPAIGN_TREE_OID=cd1ec9028d7e94fb83d928c7fcb0c85c22ee76c6
 ```
 
 Terminal command results: `docs/evidence/D_ru_urls_exporter_v1/VERIFICATION_RESULTS_AMEND_R1.md`.
