@@ -1,5 +1,6 @@
 import { SUPPORTED_AUTHORITY_LANGUAGES } from '../constants.mjs';
 import { BLOCKER_CODES, Blocker } from '../blockers.mjs';
+import { buildLocalizedPublicUrl } from './public-url.mjs';
 
 function optionalLocalizedText(value) {
   if (value == null) return undefined;
@@ -20,13 +21,14 @@ export function resolveUrl(node, aliases, publicSiteUrl) {
       ),
     };
   }
-  if (matches.length === 1) {
-    const alias = matches[0].alias.startsWith('/')
-      ? matches[0].alias
-      : `/${matches[0].alias}`;
-    return { url: `${publicSiteUrl}${alias}` };
-  }
-  return { url: `${publicSiteUrl}/node/${node.nid}` };
+  const alias = matches.length === 1 ? matches[0].alias : null;
+  return {
+    url: buildLocalizedPublicUrl(publicSiteUrl, {
+      language: node.language,
+      alias,
+      nid: node.nid,
+    }),
+  };
 }
 
 export function buildLocalized(translations, bodies, aliases, publicSiteUrl, blockers) {

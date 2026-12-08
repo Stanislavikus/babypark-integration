@@ -2,11 +2,21 @@
 
 Status: EVIDENCE — operational/current-state record; not normative contract authority.
 Applies to: repository-wide operational and campaign state tracking.
-Supersedes: `docs/CURRENT_STATE.md` at canonical main `4b21cd57b856c0384f9b53862083cc57207214ba`, blob `1f759b8fb012d3038b1dcc13600bb77800ef0625`.
+Supersedes: `docs/CURRENT_STATE.md` at canonical main `61723a66dd6564977ff047807e8a1701fbc5cd3d`.
 
-Last updated: 2026-12-04
+Last updated: 2026-12-08
 Owner: BabyPark
 Source of truth for operational facts: production runtime + verified repository evidence.
+
+## 2026-12-08 — Task D: Russian catalog URLs (Draft PR `cursor/ru-urls-exporter-d-c638`, not merged)
+
+RISK CLASSIFICATION: STANDARD (§7.0/§13: bounded RU `/ru/` URL prefix in Drupal exporter localized projection and independent Link B verifier version 3).
+
+Owner GO on 2026-12-08 bound alternatives digest `d46c0d5f…d557c8` and fit-note digest `66fdadb5…218c7`. Implementation adds storefront path rules only; identity, prices, availability, and FULL record schema are unchanged. Production, FULL export, merge, and deploy were not run.
+
+When this campaign merges, new exporter runs and Link B version 3 will emit and require correct RU URLs (`/ru/...`). Existing frozen spools with legacy unprefixed RU URLs will fail Link B until re-exported under separate owner permission.
+
+NEXT STEP: independent GPT review on the Draft PR (READY_FOR_INDEPENDENT_REVIEW). Merge and exporter release remain separate owner decisions.
 
 ## 2026-12-04 — PR #182 composer implemented under the owner GO (Draft, not merged)
 

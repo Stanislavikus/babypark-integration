@@ -125,11 +125,11 @@ test('URL alias lookup and /node/<nid> fallback', async () => {
   const phase1 = await loadPhase1(result);
   assert.equal(
     phase1.find(p => p.native_product_id === '40').localized.ru.url,
-    'https://babypark.ua/product-40'
+    'https://babypark.ua/ru/product-40'
   );
   assert.equal(
     phase1.find(p => p.native_product_id === '41').localized.ru.url,
-    'https://babypark.ua/node/41'
+    'https://babypark.ua/ru/node/41'
   );
 });
 

@@ -1,6 +1,6 @@
 # Catalog Link B — retained source snapshot to canonical spool
 
-Status: RUNBOOK — implemented acceptance verifier (verifier_version 2); no production action authorized
+Status: RUNBOOK — implemented acceptance verifier (verifier_version 3); no production action authorized
 Applies to: independent Link B acceptance of a frozen `bp.drupal-exporter.spool/3`
 Supersedes: none (in-place update for publication exclusions, 2026-12-01)
 
@@ -130,7 +130,17 @@ vectors, mismatch bounds, and the forbidden import boundary.
 This tooling does not deploy, contact production, run preflight/rehearsal, create a
 VM, send FULL, or alter sender/publication protocols.
 
-## Publication exclusions (verifier_version 2)
+## Localized product URLs (verifier_version 3)
+
+For each supported translation node, Link B rebuilds `localized.<lang>.url` from
+`producer_inputs.public_site_url`, the node language, the applicable `url_alias` row
+(language or `und`), or `/node/<nid>` when no alias applies. RU paths are prefixed with
+`/ru/` unless the alias path already begins with `/ru` or `/ru/`; UK paths are left
+unchanged. The rule lives in `src/catalog/link-b/public-url.mjs` and is kept aligned
+with the Drupal exporter via parity tests (Link B does not import exporter projection
+modules).
+
+## Publication exclusions (since verifier_version 2)
 
 For a spool with `manifest.publication_exclusions` (see `docs/CATALOG_ANOMALY_RUNTIME_V1.md`
 v1.1 amendment) Link B, without importing exporter code:
