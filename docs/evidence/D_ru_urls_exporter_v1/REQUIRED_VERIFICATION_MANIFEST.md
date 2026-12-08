@@ -1,37 +1,43 @@
-# Task D — required verification manifest
+# Task D — required verification manifest (Agreement §7.0a)
 
-Status: EVIDENCE — frozen gate commands for campaign `cursor/ru-urls-exporter-d-c638`
-Applies to: Russian URL exporter fix (STANDARD tier)
-Supersedes: none
+Status: EVIDENCE — gate commands for PR #185 HEAVY campaign
+Applies to: branch `cursor/ru-urls-exporter-d-c638`
+Supersedes: prior manifest revisions on this branch (stale HEAD/parent binding, STANDARD tier, Node 22)
 
-Normalization: UTF-8, LF, final newline. Record manifest SHA-256 in the Draft PR body after the stable HEAD is fixed.
+Normalization: UTF-8, LF, final newline.
 
-## Manifest entries
+## Governance tuple
 
-| ID | Command | CWD | Required outcome |
-|---|---|---|---|
-| M1 | `npm run storage:validate` | repository root | exit 0 |
-| M2 | `npm run test:unit` | repository root | all tests pass |
-| M3 | `npm run test:legacy` | repository root | all tests pass |
-| M4 | `npm run test:refactor` | repository root | all tests pass |
-| M5 | `npm ci && npm test` | `apps/drupal-exporter` | all tests pass (223 at time of author run on Node 22.23.5 after `npm ci`) |
+- Repository: `Stanislavikus/babypark-integration`
+- `CAMPAIGN_BASE_OID`: `61723a66dd6564977ff047807e8a1701fbc5cd3d`
+- `CAMPAIGN_BASE_TREE_OID`: `ae4389d154078a96881dfb91507c4db5803b25ec`
+- Agreement blob SHA-256: `71387512737ed4ea3b94bce1c6a0f0fac694d0acc500b617df00724043e510da`
 
-## Recorded results (author environment)
+## Toolchain
 
-Executed on 2026-12-08 against branch `cursor/ru-urls-exporter-d-c638` before push:
+- Node: `>=24.21.0 <25` (exporter `engines`)
+- Dependencies: `npm ci` at repository root and `apps/drupal-exporter` before suites
+- Fresh outputs; no reuse of prior `node_modules` across manifest rerun
 
-- M1–M4 via aggregate `npm test` at repository root: **PASS** (full root suite).
-- M5: **PASS** — `223` tests, `0` failures (`apps/drupal-exporter`).
+## Mandatory commands (exact)
 
-Node: `v22.23.5` (environment default; exporter `package.json` requests `>=24.21.0` — CI/release should use Node 24.21.0 per repository practice).
+Set `CAMPAIGN_BASE_OID=61723a66dd6564977ff047807e8a1701fbc5cd3d` and execute on campaign HEAD:
 
-## Campaign basis placeholders (fill on stable HEAD in PR)
+1. `git diff --check "${CAMPAIGN_BASE_OID}..HEAD"`
+2. `git diff --name-status "${CAMPAIGN_BASE_OID}..HEAD"`
+3. `cd apps/drupal-exporter && npm ci && npm test`
+4. `cd ../.. && npm ci && npm test`
+
+## Classification gate
+
+Manifest invalid if campaign documents label **STANDARD** without owner-agreed reclassification. Task D authoritative class: **HEAVY**.
+
+## Campaign HEAD binding (author execution)
+
+Recorded after AMEND R1 correction batch on Node v24.21.0 — see `VERIFICATION_RESULTS_AMEND_R1.md` for terminal counts and digests. Update `CAMPAIGN_HEAD_OID` / `CAMPAIGN_TREE_OID` lines below to match that results file’s HEAD.
 
 ```
-BASE_OID=61723a66dd6564977ff047807e8a1701fbc5cd3d
-HEAD_OID=96bd27ad08ae00c91a9574446f4050a66f11e8e6
-TREE_OID=1d1dc1ebf70702c344c72728870d5b8b0e41b223
-AGREEMENT_BLOB_SHA256=71387512737ed4ea3b94bce1c6a0f0fac694d0acc500b617df00724043e510da
+CAMPAIGN_HEAD_OID=
+CAMPAIGN_TREE_OID=
+MANIFEST_FILE_SHA256=
 ```
-
-Record `MANIFEST_SHA256` on the exact committed manifest bytes at review freeze (see Draft PR body).

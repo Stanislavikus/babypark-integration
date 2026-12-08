@@ -135,10 +135,10 @@ VM, send FULL, or alter sender/publication protocols.
 For each supported translation node, Link B rebuilds `localized.<lang>.url` from
 `producer_inputs.public_site_url`, the node language, the applicable `url_alias` row
 (language or `und`), or `/node/<nid>` when no alias applies. RU paths are prefixed with
-`/ru/` unless the alias path already begins with `/ru` or `/ru/`; UK paths are left
-unchanged. The rule lives in `src/catalog/link-b/public-url.mjs` and is kept aligned
-with the Drupal exporter via parity tests (Link B does not import exporter projection
-modules).
+`/ru` (yielding `/ru/...`); UK paths have no prefix. Alias strings are not trimmed or
+otherwise normalized beyond the historical leading-slash rule. The rule is implemented in
+`src/catalog/link-b/verifier.mjs` with an independent prefix map (no imports from
+`apps/drupal-exporter`). Unsupported storefront languages throw during reconstruction.
 
 ## Publication exclusions (since verifier_version 2)
 

@@ -5,6 +5,12 @@ export const CHUNK_BODY_BYTE_LIMIT = 1_048_576;
 
 export const SUPPORTED_AUTHORITY_LANGUAGES = ['ru', 'uk'];
 
+/** Storefront path prefixes (Drupal `languages.prefix`; not read from DB at export time). */
+export const LANGUAGE_PUBLIC_PATH_PREFIXES = Object.freeze({
+  ru: '/ru',
+  uk: '',
+});
+
 export const STATUS_WEIGHT_MAP = Object.freeze({
   1: 'IN_STOCK',
   2: 'EXPECTED',

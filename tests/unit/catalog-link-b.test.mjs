@@ -82,3 +82,31 @@ test('Link B collision parser rejects exact duplicate mapping identity',()=>{ass
 test('Link B collision parser rejects conflicting mapping identity',()=>{assert.throws(()=>parseLinkBCollisionYaml(`version: 1\nmappings:\n${mappingBlock}${mappingBlock.replace('exclude_native_product_id: "20"','exclude_native_product_id: "30"')}`),/duplicate or conflicting/);});
 test('Link B rejects empty reviewed_source before collision projection',t=>{const f=fixture();t.after(()=>fs.rmSync(f.root,{recursive:true,force:true}));addCollisionProduct(f);f.rewriteCollision(excludeProductYaml.replace('reviewed_source: "review:test"','reviewed_source: ""'));assert.throws(()=>verifyLinkB({spoolPath:f.spool,collisionConfigPath:f.collision,workRoot:f.work}),/reviewed_source must be a non-empty string/);});
 test('Link B globally rejects unselected KIT kind with ordinary product type',t=>{const f=fixture();t.after(()=>fs.rmSync(f.root,{recursive:true,force:true}));const kit=structuredClone(f.product);kit.native_product_id='999';kit.kind='KIT';kit.product_type='product';kit.variants[0].native_variant_id='999|base';f.rewriteRows([f.product,kit]);const report=verifyLinkB({spoolPath:f.spool,collisionConfigPath:f.collision,workRoot:f.work});assert.equal(report.status,'FAIL');assert.ok(report.mismatches.some(row=>row.code==='LINK_B_PRODUCT_KIT_FORBIDDEN'));});
+
+test('Link B FAIL when canonical RU URL omits /ru/ prefix', t => {
+  const f = fixture();
+  t.after(() => fs.rmSync(f.root, { recursive: true, force: true }));
+  f.rewriteProduct(row => { row.localized.ru.url = 'https://shop.example/catalog/item'; });
+  const report = verifyLinkB({ spoolPath: f.spool, collisionConfigPath: f.collision, workRoot: f.work });
+  assert.equal(report.status, 'FAIL');
+  assert.ok(report.mismatches.some(row => row.code === 'LINK_B_PROJECTION_MISMATCH'));
+});
+
+test('Link B FAIL when canonical UK URL incorrectly includes /ru/', t => {
+  const f = fixture();
+  t.after(() => fs.rmSync(f.root, { recursive: true, force: true }));
+  f.rewriteSource(source => {
+    source.raw.nodes.push({ nid: 11, vid: 12, tnid: 10, type: 'product', language: 'uk', title: 'UK', status: 1, changed: 1700000020 });
+    source.raw.uc_products.push({ nid: 11, vid: 12, model: 'uk sku', sell_price: '9.00000', list_price: null });
+    source.raw.field_status.push({ entity_id: 11, value: 1 });
+    source.raw.bodies.push({ entity_id: 11, summary: '', value: '' });
+    source.raw.aliases.push({ pid: 2, source: 'node/11', alias: 'uk-only', language: 'uk', nid: 11 });
+    source.selection.expanded_selected_node_ids.push('11');
+  });
+  f.rewriteProduct(row => {
+    row.localized.uk = { title: 'UK', url: 'https://shop.example/ru/uk-only' };
+  });
+  const report = verifyLinkB({ spoolPath: f.spool, collisionConfigPath: f.collision, workRoot: f.work });
+  assert.equal(report.status, 'FAIL');
+  assert.ok(report.mismatches.some(row => row.code === 'LINK_B_PROJECTION_MISMATCH'));
+});

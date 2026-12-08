@@ -1,28 +1,29 @@
 # Task D — Russian catalog URLs (exporter + Link B)
 
 Status: IMPLEMENTATION EVIDENCE — NON-NORMATIVE
-Applies to: Draft PR branch `cursor/ru-urls-exporter-d-c638`, campaign base `61723a66dd6564977ff047807e8a1701fbc5cd3d`
-Supersedes: none
+Applies to: Draft PR #185, branch `cursor/ru-urls-exporter-d-c638`, campaign base `61723a66dd6564977ff047807e8a1701fbc5cd3d`
+Supersedes: prior draft traceability in this branch (STANDARD misclassification)
 
-RISK CLASSIFICATION: STANDARD (Agreement §7.0/§13: bounded localized URL projection fix in the Drupal exporter and independent Link B verifier; no identity, price, stock, or schema changes; composes existing spool/FULL record contracts).
+RISK CLASSIFICATION: **HEAVY** (Agreement §7.0/§13 and authoritative task `tasks/D_ru_urls_exporter_v1.md` §3: customer-facing product navigation URLs / known alias-collision surface; bounded code change but not STANDARD composition-only).
 
-Owner pre-code authorization (chat 2026-12-08, Europe/Vienna): GO on alternatives digest `d46c0d5fccd80c091d0f730011ce5630fd04c3120b200acf8b35ddab24d557c8`, fit-note digest `66fdadb55ef183421e429ecc9b516512599eb0de046778cc436c0907d1f218c7`, and URL rule change in exporter + Link B.
+Owner pre-code authorization (2026-12-08): alternatives `d46c0d5fccd80c091d0f730011ce5630fd04c3120b200acf8b35ddab24d557c8`; fit-note `66fdadb55ef183421e429ecc9b516512599eb0de046778cc436c0907d1f218c7`.
 
-Governance tuple: `Stanislavikus/babypark-integration` → base `61723a66dd6564977ff047807e8a1701fbc5cd3d` → Agreement blob SHA-256 `71387512737ed4ea3b94bce1c6a0f0fac694d0acc500b617df00724043e510da`.
+Governance: `Stanislavikus/babypark-integration` → base `61723a66dd6564977ff047807e8a1701fbc5cd3d` → Agreement SHA-256 `71387512737ed4ea3b94bce1c6a0f0fac694d0acc500b617df00724043e510da`.
 
-Operations note: authoritative task pack (`tasks/D_ru_urls_exporter_v1.md`, scan/fit, research) lives on `chatwoot-fra1-01` under `/var/backups/babypark-integration/operations/product-cards/`; this cloud agent could not reach that host to re-hash those bytes. Implementation follows the owner GO acceptance criteria in chat and the architecture already merged in repository code paths.
+Authoritative task bytes (verified SHA256SUMS): `docs/evidence/D_ru_urls_exporter_v1/authoritative-pack/` including task SHA-256 `f5305229bcf6bc5e12a8fccb7751e3def916d6cc26a5609a2fb677406d55689f`. AMEND R1 review: `authoritative-pack/reports/D_gpt_PR185_R1_20261208.md`.
 
-## Requirement traceability
+Access deviation (resolved): initial implementation lacked server SSH; AMEND R1 archive supplied and checksum-verified before correction batch.
 
-| ID | Requirement | Implementation | Tests | Status |
+## §6 traceability (authoritative task §4)
+
+| Requirement | Where | Verification | Fail-closed | Durable state |
 |---|---|---|---|---|
-| R1 | RU storefront URLs use `/ru/` prefix for alias and `/node/<nid>` fallback | `apps/drupal-exporter/src/canonical/public-url.mjs`; `resolveUrl` in `localized.mjs` | `apps/drupal-exporter/test/public-url.test.mjs`; `core.test.mjs` URL alias test | DONE |
-| R2 | UK URLs unchanged | `applyLanguagePublicPathPrefix` pass-through for non-`ru` | `public-url.test.mjs` UK vectors | DONE |
-| R3 | Do not double-prefix when alias already starts with `/ru/` | `applyLanguagePublicPathPrefix` idempotence | `public-url.test.mjs` | DONE |
-| R4 | Link B independently rebuilds the same URL rule (no exporter projection imports) | `src/catalog/link-b/public-url.mjs`; `verifier.mjs` localized URL line; `LINK_B_VERIFIER_VERSION` 3 | `tests/unit/catalog-link-b-public-url.test.mjs`; updated `catalog-link-b.test.mjs` fixtures; `link-b-integration.test.mjs` via exporter spool | DONE |
-| R5 | No change to product identity, prices, availability, or record schema | Diff limited to localized `url` projection + docs | Full suites unchanged outside URL expectations | DONE |
-| R6 | Documentation | `docs/CATALOG_LINK_B.md` (verifier_version 3 + URL section) | — | DONE |
+| RU URL with `/ru` (alias, `und`, `/node`) | `constants.mjs` `LANGUAGE_PUBLIC_PATH_PREFIXES`; `localized.mjs` `resolveUrl` | `core.test.mjs` URL regression | Unsupported language → `UNSUPPORTED_LANGUAGE` blocker | New catalog generation URLs |
+| UK URL unchanged (incl. alias edge inputs) | same | `core.test.mjs` | — | No UK change |
+| Link B independently enforces rule | `link-b/verifier.mjs` inline map + `LINK_B_VERIFIER_VERSION` 3 | `catalog-link-b.test.mjs` PASS + RU/UK negative projection tests; forbidden import test | `LINK_B_PROJECTION_MISMATCH` | None |
+| No new deps / network | diff | `no-http.test.mjs`; manifest `name-status` | — | None |
+| Identity, prices, stock, formats unchanged | outside URL paths | root + exporter `npm test` | — | None |
 
-## Frozen verification manifest
+## HEAVY closure
 
-See `docs/evidence/D_ru_urls_exporter_v1/REQUIRED_VERIFICATION_MANIFEST.md` for exact commands and recorded results on campaign HEAD.
+STANDARD label withdrawn. After AMEND R1 corrections: one exhaustive zero-blocker pass on final HEAD/tree/base (author) + separate run-independent confirmation (GPT) on the same frozen basis/manifest digest.

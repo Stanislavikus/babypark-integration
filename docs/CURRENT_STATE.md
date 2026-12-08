@@ -8,15 +8,15 @@ Last updated: 2026-12-08
 Owner: BabyPark
 Source of truth for operational facts: production runtime + verified repository evidence.
 
-## 2026-12-08 — Task D: Russian catalog URLs (Draft PR `cursor/ru-urls-exporter-d-c638`, not merged)
+## 2026-12-08 — Task D: Russian catalog URLs (Draft PR #185, not merged; AMEND R1)
 
-RISK CLASSIFICATION: STANDARD (§7.0/§13: bounded RU `/ru/` URL prefix in Drupal exporter localized projection and independent Link B verifier version 3).
+RISK CLASSIFICATION: HEAVY (§7.0/§13 and authoritative task D §3: storefront product URL / navigation boundary).
 
 Owner GO on 2026-12-08 bound alternatives digest `d46c0d5f…d557c8` and fit-note digest `66fdadb5…218c7`. Implementation adds storefront path rules only; identity, prices, availability, and FULL record schema are unchanged. Production, FULL export, merge, and deploy were not run.
 
 When this campaign merges, new exporter runs and Link B version 3 will emit and require correct RU URLs (`/ru/...`). Existing frozen spools with legacy unprefixed RU URLs will fail Link B until re-exported under separate owner permission.
 
-NEXT STEP: independent GPT review on the Draft PR (READY_FOR_INDEPENDENT_REVIEW). Merge and exporter release remain separate owner decisions.
+NEXT STEP: AMEND R1 corrections on PR #185; author zero-blocker pass on final HEAD/tree/base with Node 24.21.0; then GPT run-independent HEAVY confirmation (READY_FOR_INDEPENDENT_VERIFICATION). Merge and exporter release remain separate owner decisions.
 
 ## 2026-12-04 — PR #182 composer implemented under the owner GO (Draft, not merged)
 
