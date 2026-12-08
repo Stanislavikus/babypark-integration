@@ -32,12 +32,13 @@ Set `CAMPAIGN_BASE_OID=61723a66dd6564977ff047807e8a1701fbc5cd3d` and execute on 
 
 Manifest invalid if campaign documents label **STANDARD** without owner-agreed reclassification. Task D authoritative class: **HEAVY**.
 
-## Campaign HEAD binding (author execution)
-
-Recorded after AMEND R1 correction batch on Node v24.21.0 — see `VERIFICATION_RESULTS_AMEND_R1.md` for terminal counts and digests. Update `CAMPAIGN_HEAD_OID` / `CAMPAIGN_TREE_OID` lines below to match that results file’s HEAD.
+## Campaign HEAD binding (frozen at AMEND R1 close)
 
 ```
-CAMPAIGN_HEAD_OID=
-CAMPAIGN_TREE_OID=
-MANIFEST_FILE_SHA256=
+CAMPAIGN_HEAD_OID=329be87dbdb6392c01ffdd16a37f4f85afa05cb8
+CAMPAIGN_TREE_OID=d902bb4705e5fb4a3c9daed4bc396805f77054a1
 ```
+
+Terminal command results: `docs/evidence/D_ru_urls_exporter_v1/VERIFICATION_RESULTS_AMEND_R1.md`.
+
+Manifest file SHA-256 is recorded in the PR body at review freeze (computed on these exact bytes; do not embed self-referential hash in this file).
