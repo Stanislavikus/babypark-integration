@@ -26,9 +26,30 @@ On base `61723a66` without campaign code, `core.test.mjs` URL expectations still
 | `cd apps/drupal-exporter && npm ci && npm test` | **PASS** — 222/222 |
 | `npm ci && npm test` (repo root) | **PASS** — includes `storage:validate`, `test:unit` 1355/1355, `test:legacy` 13/13, `test:refactor` 13/13 |
 
-## Campaign basis (update at manifest freeze)
+## Campaign basis
 
 ```
-CAMPAIGN_HEAD_OID=
-CAMPAIGN_TREE_OID=
+CAMPAIGN_BASE_OID=61723a66dd6564977ff047807e8a1701fbc5cd3d
+CAMPAIGN_HEAD_OID=ed3670db359ed7166be7ab13de092f7816d57984
+CAMPAIGN_TREE_OID=8070aa2ab77423f72925b73dcb4a7711212cd544
 ```
+
+## `git diff --name-status` (${CAMPAIGN_BASE_OID}..HEAD)
+
+```
+M	apps/drupal-exporter/src/canonical/localized.mjs
+M	apps/drupal-exporter/src/constants.mjs
+M	apps/drupal-exporter/test/core.test.mjs
+M	apps/drupal-exporter/test/link-b-exclusions.test.mjs
+M	docs/CATALOG_LINK_B.md
+M	docs/CURRENT_STATE.md
+A	docs/D_RU_URLS_EXPORTER_V1_TRACEABILITY.md
+A	docs/evidence/D_ru_urls_exporter_v1/REPORT_READY_FOR_INDEPENDENT_REVIEW.md
+A	docs/evidence/D_ru_urls_exporter_v1/REQUIRED_VERIFICATION_MANIFEST.md
+A	docs/evidence/D_ru_urls_exporter_v1/VERIFICATION_RESULTS_AMEND_R1.md
+A	docs/evidence/D_ru_urls_exporter_v1/authoritative-pack/...
+M	src/catalog/link-b/verifier.mjs
+M	tests/unit/catalog-link-b.test.mjs
+```
+
+(Full list without ellipsis is in git output at freeze commit.)
