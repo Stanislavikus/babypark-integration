@@ -661,6 +661,40 @@ test('oversized rich_media envelope falls back to Viber text on valid cards', as
   assert.equal(h.viberRequests[0].body.rich_media, undefined);
 });
 
+test('invalid Chatwoot cards without text fallback are not marked delivered on refactor', async t => {
+  const h = await createHarness();
+  t.after(() => h.stop());
+  const db = h.db();
+  db.prepare(`INSERT INTO sessions(viber_user_id,contact_id,source_id,conversation_id,updated_at)
+              VALUES(?,?,?,?,?)`).run('v-user-cards-no-fb', 101, 'src-v1', 201, new Date().toISOString());
+  db.close();
+
+  const event = sampleCardsEvent({
+    id: 8108,
+    content: '',
+    content_attributes: {
+      items: [{
+        title: 'Bad',
+        media_url: 'https://babypark.ua/a.png',
+        actions: [{ type: 'link', uri: 'https://evil.test/x' }],
+      }],
+    },
+  });
+  const result = await postChatwoot(h.base, event);
+  if (isRefactorGatewayTarget()) {
+    assert.equal(result.response.status, 502);
+    assert.deepEqual(result.data, { ok: false, error: 'viber_send_failed' });
+    assert.equal(h.viberRequests.length, 0);
+    const check = h.db();
+    assert.equal(check.prepare('SELECT COUNT(*) c FROM processed_chatwoot WHERE message_id=?').get('8108').c, 0);
+    assert.equal(check.prepare('SELECT COUNT(*) c FROM outgoing_viber WHERE chatwoot_message_id=?').get('8108').c, 0);
+    check.close();
+  } else {
+    assert.equal(result.response.status, 200);
+    assert.equal(h.viberRequests.length, 0);
+  }
+});
+
 test('invalid Chatwoot cards fall back to Viber text', async t => {
   const h = await createHarness();
   t.after(() => h.stop());

@@ -9,6 +9,10 @@ import {
   viberRichMediaSendBodyFitsLimit,
 } from './viber-cards.mjs';
 
+function hasDeliverableTextFallback(event) {
+  return typeof event.content === 'string' && event.content.trim().length > 0;
+}
+
 export function createGatewayApp({ cfg, db, chatwoot, viber, log }) {
   async function finalizeRecoveryIssue(viberUserId, conversationId) {
     const issue = db.getRecoveryIssue(viberUserId);
@@ -235,13 +239,23 @@ export function createGatewayApp({ cfg, db, chatwoot, viber, log }) {
           messageId,
           conversationId
         );
-      } else if (event.content) {
+      } else if (hasDeliverableTextFallback(event)) {
         await viber.sendText(
           session.viber_user_id,
           event.content,
           messageId,
           conversationId
         );
+      } else if (event.content_type === 'cards') {
+        db.unmarkChatwoot(messageId);
+        log('error', 'cards_delivery_failed', {
+          conversation_id: conversationId,
+          message_id: messageId,
+        });
+        return sendJson(res, 502, {
+          ok: false,
+          error: 'viber_send_failed',
+        });
       }
       log('info', 'chatwoot_message_forwarded', {
         conversation_id: conversationId,
