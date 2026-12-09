@@ -577,3 +577,91 @@ test('Viber webhook/service events are ignored and message without token is reje
   assert.equal(h.chatwootRequests.length, 0);
 });
 
+// Append to tests/characterization/gateway-current.test.mjs before final line
+
+function sampleCardsEvent(overrides = {}) {
+  return {
+    id: 8101,
+    event: 'message_created',
+    message_type: 'outgoing',
+    private: false,
+    inbox: { id: 5 },
+    conversation: { id: 201 },
+    content_type: 'cards',
+    content: 'Fallback cards text',
+    content_attributes: {
+      items: [{
+        title: '«Test» — 100 грн',
+        description: 'В наявності',
+        media_url: 'https://babypark.ua/sites/default/files/sample.png',
+        actions: [{ type: 'link', text: 'Переглянути товар', uri: 'https://babypark.ua/ua/product/test' }],
+      }],
+    },
+    ...overrides,
+  };
+}
+
+test('valid Chatwoot cards are sent as Viber rich_media', async t => {
+  const h = await createHarness();
+  t.after(() => h.stop());
+  const db = h.db();
+  db.prepare(`INSERT INTO sessions(viber_user_id,contact_id,source_id,conversation_id,updated_at)
+              VALUES(?,?,?,?,?)`).run('v-user-cards', 101, 'src-v1', 201, new Date().toISOString());
+  db.close();
+
+  const result = await postChatwoot(h.base, { ...sampleCardsEvent(), id: 8101 });
+  assert.equal(result.response.status, 200);
+  assert.equal(h.viberRequests.length, 1);
+  assert.equal(h.viberRequests[0].body.type, 'rich_media');
+  assert.equal(h.viberRequests[0].body.rich_media.Buttons.length, 3);
+
+  const row = h.db().prepare('SELECT * FROM outgoing_viber WHERE chatwoot_message_id=?').get('8101');
+  assert.ok(row);
+  h.db().close();
+});
+
+test('invalid Chatwoot cards fall back to Viber text', async t => {
+  const h = await createHarness();
+  t.after(() => h.stop());
+  const db = h.db();
+  db.prepare(`INSERT INTO sessions(viber_user_id,contact_id,source_id,conversation_id,updated_at)
+              VALUES(?,?,?,?,?)`).run('v-user-cards-bad', 101, 'src-v1', 201, new Date().toISOString());
+  db.close();
+
+  const event = sampleCardsEvent({
+    id: 8102,
+    content_attributes: {
+      items: [{
+        title: 'Bad',
+        media_url: 'https://babypark.ua/a.png',
+        actions: [{ type: 'link', uri: 'https://evil.test/x' }],
+      }],
+    },
+  });
+  const result = await postChatwoot(h.base, event);
+  assert.equal(result.response.status, 200);
+  assert.equal(h.viberRequests[0].body.type, 'text');
+  assert.equal(h.viberRequests[0].body.text, 'Fallback cards text');
+});
+
+test('plain outgoing text body is unchanged', async t => {
+  const h = await createHarness();
+  t.after(() => h.stop());
+  const db = h.db();
+  db.prepare(`INSERT INTO sessions(viber_user_id,contact_id,source_id,conversation_id,updated_at)
+              VALUES(?,?,?,?,?)`).run('v-user-plain', 101, 'src-v1', 201, new Date().toISOString());
+  db.close();
+
+  await postChatwoot(h.base, {
+    id: 8103,
+    event: 'message_created',
+    message_type: 'outgoing',
+    private: false,
+    inbox: { id: 5 },
+    conversation: { id: 201 },
+    content_type: 'text',
+    content: 'plain text',
+  });
+  assert.equal(h.viberRequests[0].body.type, 'text');
+  assert.equal(h.viberRequests[0].body.text, 'plain text');
+});
