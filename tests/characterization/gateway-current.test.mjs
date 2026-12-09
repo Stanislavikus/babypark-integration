@@ -749,8 +749,14 @@ test('failed Viber send for cards is retriable without text fallback', async t =
 
   const event = { ...sampleCardsEvent(), id: 8105 };
   const first = await postChatwoot(h.base, event);
-  const second = await postChatwoot(h.base, event);
   assert.equal(first.response.status, 502);
+  assert.equal(h.viberRequests.length, 1);
+  const afterFail = h.db();
+  assert.equal(afterFail.prepare('SELECT COUNT(*) c FROM processed_chatwoot WHERE message_id=?').get('8105').c, 0);
+  assert.equal(afterFail.prepare('SELECT COUNT(*) c FROM outgoing_viber WHERE chatwoot_message_id=?').get('8105').c, 0);
+  afterFail.close();
+
+  const second = await postChatwoot(h.base, event);
   assert.equal(second.response.status, 200);
   assert.equal(h.viberRequests.length, 2);
   if (isRefactorGatewayTarget()) {

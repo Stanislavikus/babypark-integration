@@ -1,5 +1,8 @@
 const BABYPARK_ORIGIN = 'https://babypark.ua/';
 const VIBER_MAX_JSON_BYTES = 30 * 1024;
+const VIBER_TEXT_MAX = 250;
+
+const PROHIBITED_URL_CHARS = /[@\\\s\x00-\x1F\x7F]/;
 
 export const VIBER_CARD_IMAGE_ROWS = 3;
 export const VIBER_CARD_TEXT_ROWS = 2;
@@ -8,16 +11,21 @@ export const VIBER_CARD_ROWS = VIBER_CARD_IMAGE_ROWS + VIBER_CARD_TEXT_ROWS + VI
 
 export function isAllowedProductHttpsUrl(url) {
   if (typeof url !== 'string' || !url.startsWith(BABYPARK_ORIGIN)) return false;
+  if (PROHIBITED_URL_CHARS.test(url)) return false;
   try {
     const parsed = new URL(url);
-    return parsed.protocol === 'https:' && parsed.hostname === 'babypark.ua';
+    if (parsed.protocol !== 'https:' || parsed.hostname !== 'babypark.ua') return false;
+    if (parsed.username || parsed.password) return false;
+    if (parsed.port !== '') return false;
+    return true;
   } catch {
     return false;
   }
 }
 
 export function escapeViberHtml(value) {
-  return String(value || '')
+  if (typeof value !== 'string') return '';
+  return value
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');
@@ -36,11 +44,23 @@ export function buildViberRichMediaSendBody(receiver, senderName, altText, richM
   };
 }
 
-function pickLinkAction(item) {
-  if (!item || !Array.isArray(item.actions)) return null;
-  return item.actions.find(
-    (action) => action && typeof action === 'object' && (action.type === 'link' || action.type === 'open-url')
-  ) || null;
+function normalizeSingleLinkAction(item) {
+  if (!item || typeof item !== 'object' || !Array.isArray(item.actions)) return null;
+  if (item.actions.length !== 1) return null;
+  const action = item.actions[0];
+  if (!action || typeof action !== 'object') return null;
+  if (action.type !== 'link' && action.type !== 'open-url') return null;
+  const uri = action.uri ?? action.url;
+  if (typeof uri !== 'string') return null;
+  let buttonText = 'Переглянути товар';
+  if (action.text !== undefined && action.text !== null) {
+    if (typeof action.text !== 'string') return null;
+    buttonText = action.text.trim();
+    if (!buttonText) return null;
+    if (buttonText.length > VIBER_TEXT_MAX) return null;
+  }
+  if (!isAllowedProductHttpsUrl(uri)) return null;
+  return { uri, buttonText };
 }
 
 function normalizeCardItems(items) {
@@ -48,22 +68,23 @@ function normalizeCardItems(items) {
   const normalized = [];
   for (const item of items) {
     if (!item || typeof item !== 'object') return null;
-    const title = String(item.title || '').trim();
-    if (!title || title.length > 250) return null;
-    const description = String(item.description || '').trim();
-    if (description.length > 250) return null;
-    if (!isAllowedProductHttpsUrl(item.media_url)) return null;
-    const link = pickLinkAction(item);
-    const uri = link?.uri || link?.url;
-    if (!isAllowedProductHttpsUrl(uri)) return null;
-    const buttonText = String(link?.text || 'Переглянути товар').trim();
-    if (!buttonText || buttonText.length > 250) return null;
+    if (typeof item.title !== 'string') return null;
+    const title = item.title.trim();
+    if (!title) return null;
+    let description = '';
+    if (item.description !== undefined && item.description !== null) {
+      if (typeof item.description !== 'string') return null;
+      description = item.description.trim();
+    }
+    if (typeof item.media_url !== 'string' || !isAllowedProductHttpsUrl(item.media_url)) return null;
+    const link = normalizeSingleLinkAction(item);
+    if (!link) return null;
     normalized.push({
       title,
       description,
       media_url: item.media_url,
-      uri,
-      buttonText,
+      uri: link.uri,
+      buttonText: link.buttonText,
     });
   }
   return normalized;
@@ -78,6 +99,16 @@ function cardTitleHtml(card) {
   return html;
 }
 
+function cardCtaHtml(buttonText) {
+  return `<font color=#8367db>${escapeViberHtml(buttonText)}</font>`;
+}
+
+function cardTextsWithinViberLimit(card) {
+  const titleHtml = cardTitleHtml(card);
+  const ctaHtml = cardCtaHtml(card.buttonText);
+  return titleHtml.length <= VIBER_TEXT_MAX && ctaHtml.length <= VIBER_TEXT_MAX;
+}
+
 export function buildRichMediaPayloadFromChatwootEvent(event) {
   if (event?.content_type !== 'cards') return null;
   const cards = normalizeCardItems(event.content_attributes?.items);
@@ -85,6 +116,9 @@ export function buildRichMediaPayloadFromChatwootEvent(event) {
 
   const buttons = [];
   for (const card of cards) {
+    if (!cardTextsWithinViberLimit(card)) return null;
+    const titleHtml = cardTitleHtml(card);
+    const ctaHtml = cardCtaHtml(card.buttonText);
     buttons.push({
       Columns: 6,
       Rows: VIBER_CARD_IMAGE_ROWS,
@@ -95,22 +129,22 @@ export function buildRichMediaPayloadFromChatwootEvent(event) {
     buttons.push({
       Columns: 6,
       Rows: VIBER_CARD_TEXT_ROWS,
-      Text: cardTitleHtml(card),
+      Text: titleHtml,
       ActionType: 'open-url',
       ActionBody: card.uri,
-      TextSize: 'medium',
+      TextSize: 'regular',
       TextVAlign: 'middle',
-      TextHAlign: 'left',
+      TextHAlign: 'center',
     });
     buttons.push({
       Columns: 6,
       Rows: VIBER_CARD_CTA_ROWS,
       ActionType: 'open-url',
       ActionBody: card.uri,
-      Text: `<font color=#8367db>${escapeViberHtml(card.buttonText)}</font>`,
-      TextSize: 'small',
+      Text: ctaHtml,
+      TextSize: 'regular',
       TextVAlign: 'middle',
-      TextHAlign: 'middle',
+      TextHAlign: 'center',
     });
   }
 
