@@ -11,6 +11,9 @@ import { DatabaseSync } from 'node:sqlite';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const LEGACY = path.join(ROOT, 'legacy/current/index.mjs');
+const TARGET = process.env.GATEWAY_TARGET
+  ? path.resolve(ROOT, process.env.GATEWAY_TARGET)
+  : LEGACY;
 const PRELOAD = path.join(ROOT, 'tests/helpers/viber-fetch-stub.mjs');
 
 const VIBER_SECRET = 'test-viber-secret';
@@ -187,7 +190,7 @@ async function createHarness({
   const stdout = [];
   const stderr = [];
 
-  const child = spawn(process.execPath, ['--import', PRELOAD, LEGACY], {
+  const child = spawn(process.execPath, ['--import', PRELOAD, TARGET], {
     cwd: ROOT,
     env: {
       ...process.env,
