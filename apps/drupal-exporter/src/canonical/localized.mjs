@@ -1,10 +1,21 @@
-import { SUPPORTED_AUTHORITY_LANGUAGES } from '../constants.mjs';
+import { LANGUAGE_PUBLIC_PATH_PREFIXES, SUPPORTED_AUTHORITY_LANGUAGES } from '../constants.mjs';
 import { BLOCKER_CODES, Blocker } from '../blockers.mjs';
 
 function optionalLocalizedText(value) {
   if (value == null) return undefined;
   if (typeof value === 'string' && value.trim() === '') return undefined;
   return value;
+}
+
+function aliasToPath(alias) {
+  return alias.startsWith('/') ? alias : `/${alias}`;
+}
+
+function storefrontPublicPath(language, path) {
+  if (!Object.hasOwn(LANGUAGE_PUBLIC_PATH_PREFIXES, language)) {
+    throw new Error(`Unsupported storefront language for public URL: ${language}`);
+  }
+  return `${LANGUAGE_PUBLIC_PATH_PREFIXES[language]}${path}`;
 }
 
 export function resolveUrl(node, aliases, publicSiteUrl) {
@@ -20,13 +31,20 @@ export function resolveUrl(node, aliases, publicSiteUrl) {
       ),
     };
   }
-  if (matches.length === 1) {
-    const alias = matches[0].alias.startsWith('/')
-      ? matches[0].alias
-      : `/${matches[0].alias}`;
-    return { url: `${publicSiteUrl}${alias}` };
+  try {
+    const path = matches.length === 1
+      ? storefrontPublicPath(node.language, aliasToPath(matches[0].alias))
+      : storefrontPublicPath(node.language, `/node/${node.nid}`);
+    return { url: `${publicSiteUrl}${path}` };
+  } catch (error) {
+    return {
+      error: new Blocker(
+        BLOCKER_CODES.UNSUPPORTED_LANGUAGE,
+        error.message,
+        { nid: node.nid, language: node.language }
+      ),
+    };
   }
-  return { url: `${publicSiteUrl}/node/${node.nid}` };
 }
 
 export function buildLocalized(translations, bodies, aliases, publicSiteUrl, blockers) {

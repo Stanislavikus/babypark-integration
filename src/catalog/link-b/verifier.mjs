@@ -6,7 +6,27 @@ import { verifyFrozenSpoolArtifact, readVerifiedChunk } from '../../drupal-d2b/s
 import { validateAnomalyReport } from '../anomaly/report.mjs';
 
 export const LINK_B_REPORT_SCHEMA = 'bp.catalog.link-b-report/1';
-export const LINK_B_VERIFIER_VERSION = 2;
+export const LINK_B_VERIFIER_VERSION = 3;
+/** Independent copy of exporter storefront prefixes; must not import apps/drupal-exporter. */
+const LINK_B_LANGUAGE_PUBLIC_PATH_PREFIXES = Object.freeze({ ru: '/ru', uk: '' });
+
+function linkBAliasToPath(alias) {
+  return alias.startsWith('/') ? alias : `/${alias}`;
+}
+
+export function linkBStorefrontPublicPath(language, path) {
+  if (!Object.hasOwn(LINK_B_LANGUAGE_PUBLIC_PATH_PREFIXES, language)) {
+    throw new Error(`Unsupported storefront language for public URL: ${language}`);
+  }
+  return `${LINK_B_LANGUAGE_PUBLIC_PATH_PREFIXES[language]}${path}`;
+}
+
+function linkBLocalizedPublicUrl(publicSiteUrl, { language, alias, nid }) {
+  const path = alias !== undefined && alias !== null
+    ? linkBStorefrontPublicPath(language, linkBAliasToPath(alias))
+    : linkBStorefrontPublicPath(language, `/node/${nid}`);
+  return `${publicSiteUrl}${path}`;
+}
 export const MAX_MISMATCH_DETAILS = 100;
 export const MAX_MISMATCH_BYTES = 48 * 1024;
 const STATUS = new Map([[1, 'IN_STOCK'], [2, 'EXPECTED'], [3, 'OUT_OF_STOCK'], [4, 'DISCONTINUED'], [5, 'MADE_TO_ORDER']]);
@@ -275,7 +295,7 @@ function expectedProducts(acceptance, mappings, anomalyReport, envelope, exclusi
     const { authority, chosen } = chooseTranslations(group); const authorityId = asId(authority.nid); const productUc = uc.get(authorityId); if (!productUc) throw new Error(`missing uc_product ${authorityId}`);
     if (authority.type === 'product_kit') continue;
     const localized = {};
-    for (const node of chosen) { const body = (bodies.get(asId(node.nid)) ?? [])[0] ?? {}; const applicable = (aliases.get(asId(node.nid)) ?? []).filter(row => row.language === node.language || row.language === 'und'); if (applicable.length > 1) throw new Error('multiple applicable aliases'); const alias = applicable[0]?.alias; const entry = { title: node.title, url: `${acceptance.producer_inputs.public_site_url}${alias ? (alias.startsWith('/') ? alias : `/${alias}`) : `/node/${node.nid}`}` }; const summary = optional(body.summary), description = optional(body.value); if (summary !== undefined) entry.short_description = summary; if (description !== undefined) entry.description = description; localized[node.language] = entry; }
+    for (const node of chosen) { const body = (bodies.get(asId(node.nid)) ?? [])[0] ?? {}; const applicable = (aliases.get(asId(node.nid)) ?? []).filter(row => row.language === node.language || row.language === 'und'); if (applicable.length > 1) throw new Error('multiple applicable aliases'); const alias = applicable.length === 1 ? applicable[0].alias : null; const entry = { title: node.title, url: linkBLocalizedPublicUrl(acceptance.producer_inputs.public_site_url, { language: node.language, alias, nid: node.nid }) }; const summary = optional(body.summary), description = optional(body.value); if (summary !== undefined) entry.short_description = summary; if (description !== undefined) entry.description = description; localized[node.language] = entry; }
     const productAttrs = attrs.get(authorityId) ?? []; const kind = productAttrs.length ? 'CONFIGURABLE' : 'SIMPLE';
     const makeVariant = (pairs, sku, combination, isDefault, synthesized = false) => {
       const native_variant_id = kind === 'SIMPLE' ? `${id}|base` : linkBVariantId(id, pairs); const details = []; const prices = []; const weights = [];

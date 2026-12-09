@@ -18,7 +18,7 @@ function fixture() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'link-b-')); const spool = path.join(root, 'positive.ready'); fs.mkdirSync(spool, { mode: 0o700 }); const work = path.join(root, 'work'); fs.mkdirSync(work, { mode: 0o700 });
   const collision = path.join(root, 'collisions.yaml'); privateWrite(collision, 'version: 1\nmappings: []\n');
   const source = { schema: 'bp.drupal.source-acceptance/1', version: 1, provider: 'drupal', source_epoch: 'drupal-prod-v1', snapshot_watermark: '123', stock_sync_unix: 1700000000, producer_inputs: { public_site_url: 'https://shop.example', public_files_url: 'https://files.example', source_currency: { code: 'UAH', precision: 0 } }, selection: { reviewed_cases: [], reviewed_product_group_ids: [], resolved_reviewed_product_group_ids: [], missing_reviewed_product_group_ids: [], reviewed_node_ids: [], deterministic_product_ids: ['10'], high_cardinality_product_ids: [], selected_product_group_ids: ['10'], expanded_selected_node_ids: ['10'], selected_product_ids: ['10'] }, raw: { drupal_variables: [{ name: 'babypark_sync_stock_time_sync', value_base64: Buffer.from('i:1700000000;').toString('base64') }, { name: 'uc_currency_code', value_base64: Buffer.from('s:3:"UAH";').toString('base64') }, { name: 'uc_currency_prec', value_base64: Buffer.from('s:1:"0";').toString('base64') }], active_stores: [{ shop_id: 7 }], nodes: [{ nid: 10, vid: 20, tnid: 0, type: 'product', language: 'ru', title: 'Коляска', status: 1, changed: 1700000010 }], uc_products: [{ nid: 10, vid: 20, model: ' SKU 1 ', sell_price: '12.50000', list_price: null }], bodies: [{ entity_id: 10, summary: 'Коротко', value: 'Опис' }], aliases: [{ pid: 1, source: 'node/10', alias: 'catalog/item', language: 'ru', nid: 10 }], field_status: [{ entity_id: 10, value: 1 }], field_provider: [], taxonomy_membership: [], product_attributes: [], product_options: [], adjustments: [], images: [{ entity_id: 10, delta: 0, fid: 9, uri: 'public://folder/a b.jpg', alt: 'alt', title: null, width: 100, height: 50 }], attributes: [], attribute_options: [], category_terms: [], category_hierarchy: [], brand_terms: [], store_terms: [{ tid: 7, name: 'Store' }], stock: [{ sid: 1, sku: 'sku 1', shop_id: 7, stock: 2, stock_old: 1 }] } };
-  const product = { schema: 'bp.catalog.full-record/2', type: 'product', phase: 1, provider: 'drupal', native_product_id: '10', kind: 'SIMPLE', product_type: 'product', localized: { ru: { title: 'Коляска', url: 'https://shop.example/catalog/item', short_description: 'Коротко', description: 'Опис' } }, categories: [], attributes: [], variants: [{ native_variant_id: '10|base', sku: ' SKU 1 ', is_default: true, updated_at: '2023-11-14T22:13:30.000Z', attributes: [], options: {}, commercial_availability: 'IN_STOCK', offer: { current_minor: 1300, regular_minor: null, currency: 'UAH', on_sale: false, tax_included: null }, stock: [{ store_native_id: '7', quantity: 2, source_updated_at: '2023-11-14T22:13:20.000Z' }] }], images: [{ native_image_id: 'fid:9:delta:0', url: 'https://files.example/folder/a%20b.jpg', position: 0, metadata: { fid: 9, uri: 'public://folder/a b.jpg', alt: 'alt', title: null, width: 100, height: 50 } }], updated_at: '2023-11-14T22:13:30.000Z' };
+  const product = { schema: 'bp.catalog.full-record/2', type: 'product', phase: 1, provider: 'drupal', native_product_id: '10', kind: 'SIMPLE', product_type: 'product', localized: { ru: { title: 'Коляска', url: 'https://shop.example/ru/catalog/item', short_description: 'Коротко', description: 'Опис' } }, categories: [], attributes: [], variants: [{ native_variant_id: '10|base', sku: ' SKU 1 ', is_default: true, updated_at: '2023-11-14T22:13:30.000Z', attributes: [], options: {}, commercial_availability: 'IN_STOCK', offer: { current_minor: 1300, regular_minor: null, currency: 'UAH', on_sale: false, tax_included: null }, stock: [{ store_native_id: '7', quantity: 2, source_updated_at: '2023-11-14T22:13:20.000Z' }] }], images: [{ native_image_id: 'fid:9:delta:0', url: 'https://files.example/folder/a%20b.jpg', position: 0, metadata: { fid: 9, uri: 'public://folder/a b.jpg', alt: 'alt', title: null, width: 100, height: 50 } }], updated_at: '2023-11-14T22:13:30.000Z' };
   const phase0Bytes = Buffer.from(canonicalJson({ rows: [{ schema: 'bp.catalog.full-record/2', type: 'store', phase: 0, provider: 'drupal', native_store_id: '7', name: 'Store', active: true }] })); privateWrite(path.join(spool, 'phase0-000001.json'), phase0Bytes);
   const sourceBytes = Buffer.from(`${JSON.stringify(source, null, 2)}\n`); privateWrite(path.join(spool, 'source-acceptance.json'), sourceBytes); const anomaly = { schema: 'bp.catalog.anomaly-report/1', version: 1, provider: 'drupal', source_epoch: 'drupal-prod-v1', snapshot_watermark: '123', detector: { namespace: 'fixture', version: 1, authoritative: true }, collision_config_sha256: sha(fs.readFileSync(collision)), anomaly_publication_policy_sha256: 'c'.repeat(64), anomaly_count: 0, quarantined_product_count: 0, anomalies: [] }; let anomalyBytes = Buffer.from(`${JSON.stringify(anomaly, null, 2)}\n`); privateWrite(path.join(spool, 'anomaly-report.json'), anomalyBytes); privateWrite(path.join(spool, 'preflight.json'), '{}\n'); privateWrite(path.join(spool, 'collision-report.json'), '{}\n'); const chunkBytes = Buffer.from(canonicalJson({ rows: [product] })); privateWrite(path.join(spool, 'phase1-000001.json'), chunkBytes);
   const manifest = { schema: 'bp.drupal-exporter.spool/3', version: 3, provider: 'drupal', source_epoch: 'drupal-prod-v1', snapshot_watermark: '123', producer_commit: 'a'.repeat(40), producer_release_provenance_sha256: 'b'.repeat(64), source_acceptance_sha256: sha(sourceBytes), collision_config_sha256: sha(fs.readFileSync(collision)), anomaly_publication_policy_sha256: 'c'.repeat(64), anomaly_report_sha256: sha(anomalyBytes), blocker_count: 0, phase_row_counts: { phase0: 1, phase1: 1 }, chunk_count: 2, chunks: [{ filename: 'phase0-000001.json', phase: 0, rows: 1, bytes: phase0Bytes.length, sha256: sha(phase0Bytes) }, { filename: 'phase1-000001.json', phase: 1, rows: 1, bytes: chunkBytes.length, sha256: sha(chunkBytes) }], total_canonical_rows: 2 }; privateWrite(path.join(spool, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
@@ -47,7 +47,7 @@ test('Link B rejects invalid selected raw state before accepting projection',t=>
 test('Link B work root cannot equal, nest in, or alias into frozen spool',t=>{const f=fixture();t.after(()=>fs.rmSync(f.root,{recursive:true,force:true}));for(const workRoot of [f.spool,path.join(f.spool,'nested')]){if(!fs.existsSync(workRoot))fs.mkdirSync(workRoot,{mode:0o700});assert.throws(()=>verifyLinkB({spoolPath:f.spool,collisionConfigPath:f.collision,workRoot}),/overlaps/);}const alias=path.join(f.root,'alias');fs.symlinkSync(f.spool,alias);assert.throws(()=>verifyLinkB({spoolPath:f.spool,collisionConfigPath:f.collision,workRoot:alias}),/Symlinked|overlaps/);});
 test('Link B CLI invalid input emits exactly one JSON object and exit 2',()=>{const child=spawnSync(process.execPath,['scripts/catalog-link-b.mjs','not-an-option'],{cwd:path.resolve(new URL('../..',import.meta.url).pathname),encoding:'utf8'});assert.equal(child.status,2);const stderr=child.stderr.replace(/^\(node:\d+\) ExperimentalWarning: SQLite is an experimental feature and might change at any time\r?\n/u,'').replace(/^\(Use `node --trace-warnings \.\.\.` to show where the warning was created\)\r?\n/u,'');assert.equal(stderr,'');const lines=child.stdout.trim().split('\n');assert.equal(lines.length,1);assert.equal(JSON.parse(lines[0]).status,'ERROR');});
 
-function addCollisionProduct(f){f.rewriteSource(source=>{source.selection.reviewed_product_group_ids=['10','20'];source.selection.resolved_reviewed_product_group_ids=['10','20'];source.selection.selected_product_group_ids.push('20');source.selection.expanded_selected_node_ids.push('20');source.selection.selected_product_ids.push('20');source.raw.nodes.push({nid:20,vid:21,tnid:0,type:'product',language:'ru',title:'Другий',status:1,changed:1700000010});source.raw.uc_products.push({nid:20,vid:21,model:'sku 1',sell_price:'12.50000',list_price:null});source.raw.field_status.push({entity_id:20,value:1});});const second=structuredClone(f.product);second.native_product_id='20';second.localized.ru={title:'Другий',url:'https://shop.example/node/20'};second.variants[0].native_variant_id='20|base';second.variants[0].sku='sku 1';return second;}
+function addCollisionProduct(f){f.rewriteSource(source=>{source.selection.reviewed_product_group_ids=['10','20'];source.selection.resolved_reviewed_product_group_ids=['10','20'];source.selection.selected_product_group_ids.push('20');source.selection.expanded_selected_node_ids.push('20');source.selection.selected_product_ids.push('20');source.raw.nodes.push({nid:20,vid:21,tnid:0,type:'product',language:'ru',title:'Другий',status:1,changed:1700000010});source.raw.uc_products.push({nid:20,vid:21,model:'sku 1',sell_price:'12.50000',list_price:null});source.raw.field_status.push({entity_id:20,value:1});});const second=structuredClone(f.product);second.native_product_id='20';second.localized.ru={title:'Другий',url:'https://shop.example/ru/node/20'};second.variants[0].native_variant_id='20|base';second.variants[0].sku='sku 1';return second;}
 const excludeProductYaml='version: 1\nmappings:\n  - sku_key: "sku 1"\n    action: exclude_product\n    retain_native_product_id: "10"\n    exclude_native_product_id: "20"\n    reviewed_source: "review:test"\n    reason: "fixture"\n';
 test('Link B independently proves and applies exclude_product collisions',t=>{const f=fixture();t.after(()=>fs.rmSync(f.root,{recursive:true,force:true}));addCollisionProduct(f);f.rewriteCollision(excludeProductYaml);assert.equal(verifyLinkB({spoolPath:f.spool,collisionConfigPath:f.collision,workRoot:f.work}).status,'PASS');});
 test('Link B rejects exclude_product product leakage and stale mapping evidence',t=>{const f=fixture();t.after(()=>fs.rmSync(f.root,{recursive:true,force:true}));const second=addCollisionProduct(f);f.rewriteCollision(excludeProductYaml);f.rewriteRows([f.product,second]);let report=verifyLinkB({spoolPath:f.spool,collisionConfigPath:f.collision,workRoot:f.work});assert.equal(report.status,'FAIL');assert.ok(report.mismatches.some(row=>row.code==='LINK_B_UNEXPECTED_SELECTED_PRODUCT'));fs.rmSync(f.work,{recursive:true});fs.mkdirSync(f.work,{mode:0o700});f.rewriteCollision(excludeProductYaml.replace('sku 1','wrong'));report=verifyLinkB({spoolPath:f.spool,collisionConfigPath:f.collision,workRoot:f.work});assert.equal(report.status,'FAIL');assert.ok(report.mismatches.some(row=>row.code==='LINK_B_SOURCE_STATE_INVALID'));});
@@ -82,3 +82,74 @@ test('Link B collision parser rejects exact duplicate mapping identity',()=>{ass
 test('Link B collision parser rejects conflicting mapping identity',()=>{assert.throws(()=>parseLinkBCollisionYaml(`version: 1\nmappings:\n${mappingBlock}${mappingBlock.replace('exclude_native_product_id: "20"','exclude_native_product_id: "30"')}`),/duplicate or conflicting/);});
 test('Link B rejects empty reviewed_source before collision projection',t=>{const f=fixture();t.after(()=>fs.rmSync(f.root,{recursive:true,force:true}));addCollisionProduct(f);f.rewriteCollision(excludeProductYaml.replace('reviewed_source: "review:test"','reviewed_source: ""'));assert.throws(()=>verifyLinkB({spoolPath:f.spool,collisionConfigPath:f.collision,workRoot:f.work}),/reviewed_source must be a non-empty string/);});
 test('Link B globally rejects unselected KIT kind with ordinary product type',t=>{const f=fixture();t.after(()=>fs.rmSync(f.root,{recursive:true,force:true}));const kit=structuredClone(f.product);kit.native_product_id='999';kit.kind='KIT';kit.product_type='product';kit.variants[0].native_variant_id='999|base';f.rewriteRows([f.product,kit]);const report=verifyLinkB({spoolPath:f.spool,collisionConfigPath:f.collision,workRoot:f.work});assert.equal(report.status,'FAIL');assert.ok(report.mismatches.some(row=>row.code==='LINK_B_PRODUCT_KIT_FORBIDDEN'));});
+
+/** Bilingual RU+UK translation sibling for product group 10 (authority RU, UK changed later). */
+const BILINGUAL_UK_CHANGED_UNIX = 1700000020;
+const BILINGUAL_PRODUCT_UPDATED_AT = '2023-11-14T22:13:40.000Z';
+
+function installBilingualUkSource(f) {
+  f.rewriteSource(source => {
+    source.raw.nodes.push({
+      nid: 11,
+      vid: 12,
+      tnid: 10,
+      type: 'product',
+      language: 'uk',
+      title: 'UK',
+      status: 1,
+      changed: BILINGUAL_UK_CHANGED_UNIX,
+    });
+    source.raw.field_status.push({ entity_id: 11, value: 1 });
+    source.raw.bodies.push({ entity_id: 11, summary: '', value: '' });
+    source.raw.aliases.push({ pid: 2, source: 'node/11', alias: 'uk-only', language: 'uk', nid: 11 });
+    source.selection.expanded_selected_node_ids.push('11');
+  });
+}
+
+function writeBilingualUkSpool(f, ukUrl) {
+  f.rewriteProduct(row => {
+    row.localized.ru = {
+      title: 'Коляска',
+      url: 'https://shop.example/ru/catalog/item',
+      short_description: 'Коротко',
+      description: 'Опис',
+    };
+    row.localized.uk = { title: 'UK', url: ukUrl };
+    row.updated_at = BILINGUAL_PRODUCT_UPDATED_AT;
+  });
+}
+
+test('Link B FAIL when canonical RU URL omits /ru/ prefix', t => {
+  const f = fixture();
+  t.after(() => fs.rmSync(f.root, { recursive: true, force: true }));
+  f.rewriteProduct(row => { row.localized.ru.url = 'https://shop.example/catalog/item'; });
+  const report = verifyLinkB({ spoolPath: f.spool, collisionConfigPath: f.collision, workRoot: f.work });
+  assert.equal(report.status, 'FAIL');
+  assert.ok(report.mismatches.some(row => row.code === 'LINK_B_PROJECTION_MISMATCH'));
+});
+
+test('Link B PASS for bilingual fixture when UK URL has no /ru/ prefix', t => {
+  const f = fixture();
+  t.after(() => fs.rmSync(f.root, { recursive: true, force: true }));
+  installBilingualUkSource(f);
+  writeBilingualUkSpool(f, 'https://shop.example/uk-only');
+  const report = verifyLinkB({ spoolPath: f.spool, collisionConfigPath: f.collision, workRoot: f.work });
+  assert.equal(report.status, 'PASS', JSON.stringify(report.mismatches));
+  assert.equal(report.mismatch_count, 0);
+});
+
+test('Link B FAIL when canonical UK URL incorrectly includes /ru/', t => {
+  const f = fixture();
+  t.after(() => fs.rmSync(f.root, { recursive: true, force: true }));
+  installBilingualUkSource(f);
+  writeBilingualUkSpool(f, 'https://shop.example/uk-only');
+  let report = verifyLinkB({ spoolPath: f.spool, collisionConfigPath: f.collision, workRoot: f.work });
+  assert.equal(report.status, 'PASS', 'correct bilingual fixture must PASS before URL mutation');
+  writeBilingualUkSpool(f, 'https://shop.example/ru/uk-only');
+  report = verifyLinkB({ spoolPath: f.spool, collisionConfigPath: f.collision, workRoot: f.work });
+  assert.equal(report.status, 'FAIL');
+  const mismatch = report.mismatches.find(row => row.code === 'LINK_B_PROJECTION_MISMATCH');
+  assert.ok(mismatch);
+  assert.equal(mismatch.actual.localized.uk.url, 'https://shop.example/ru/uk-only');
+  assert.equal(mismatch.expected.localized.uk.url, 'https://shop.example/uk-only');
+});

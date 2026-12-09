@@ -115,7 +115,7 @@ test('Link B verifies reviewed product/variant exclusions and in-scope automatic
     automatic: 1,
     automatic_verified_in_scope: 1,
   });
-  assert.equal(report.verifier_version, 2);
+  assert.equal(report.verifier_version, 3);
 });
 
 test('Link B requires and binds the publication policy when exclusions are present', async t => {
