@@ -1,4 +1,10 @@
 const BABYPARK_ORIGIN = 'https://babypark.ua/';
+const VIBER_MAX_JSON_BYTES = 30 * 1024;
+
+export const VIBER_CARD_IMAGE_ROWS = 3;
+export const VIBER_CARD_TEXT_ROWS = 2;
+export const VIBER_CARD_CTA_ROWS = 1;
+export const VIBER_CARD_ROWS = VIBER_CARD_IMAGE_ROWS + VIBER_CARD_TEXT_ROWS + VIBER_CARD_CTA_ROWS;
 
 export function isAllowedProductHttpsUrl(url) {
   if (typeof url !== 'string' || !url.startsWith(BABYPARK_ORIGIN)) return false;
@@ -15,6 +21,10 @@ export function escapeViberHtml(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');
+}
+
+export function viberRichMediaSendBodyFitsLimit(sendBody) {
+  return Buffer.byteLength(JSON.stringify(sendBody), 'utf8') <= VIBER_MAX_JSON_BYTES;
 }
 
 function pickLinkAction(item) {
@@ -68,14 +78,14 @@ export function buildRichMediaPayloadFromChatwootEvent(event) {
   for (const card of cards) {
     buttons.push({
       Columns: 6,
-      Rows: 3,
+      Rows: VIBER_CARD_IMAGE_ROWS,
       ActionType: 'open-url',
       ActionBody: card.uri,
       Image: card.media_url,
     });
     buttons.push({
       Columns: 6,
-      Rows: 2,
+      Rows: VIBER_CARD_TEXT_ROWS,
       Text: cardTitleHtml(card),
       ActionType: 'open-url',
       ActionBody: card.uri,
@@ -85,7 +95,7 @@ export function buildRichMediaPayloadFromChatwootEvent(event) {
     });
     buttons.push({
       Columns: 6,
-      Rows: 1,
+      Rows: VIBER_CARD_CTA_ROWS,
       ActionType: 'open-url',
       ActionBody: card.uri,
       Text: `<font color=#8367db>${escapeViberHtml(card.buttonText)}</font>`,
@@ -95,18 +105,15 @@ export function buildRichMediaPayloadFromChatwootEvent(event) {
     });
   }
 
-  const payload = {
+  return {
     type: 'rich_media',
     min_api_version: 7,
     rich_media: {
       Type: 'rich_media',
       ButtonsGroupColumns: 6,
-      ButtonsGroupRows: 7,
+      ButtonsGroupRows: VIBER_CARD_ROWS,
       BgColor: '#FFFFFF',
       Buttons: buttons,
     },
   };
-
-  if (Buffer.byteLength(JSON.stringify(payload), 'utf8') > 30 * 1024) return null;
-  return payload;
 }

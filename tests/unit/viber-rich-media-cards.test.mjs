@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  VIBER_CARD_ROWS,
   buildRichMediaPayloadFromChatwootEvent,
   escapeViberHtml,
   isAllowedProductHttpsUrl,
+  viberRichMediaSendBodyFitsLimit,
 } from '../../src/gateway/viber-cards.mjs';
 
 const baseItem = (overrides = {}) => ({
@@ -14,6 +16,17 @@ const baseItem = (overrides = {}) => ({
   ...overrides,
 });
 
+function assertCarouselRowGeometry(payload) {
+  const { ButtonsGroupRows, Buttons } = payload.rich_media;
+  assert.equal(ButtonsGroupRows, VIBER_CARD_ROWS);
+  const cardCount = Buttons.length / 3;
+  assert.equal(Buttons.reduce((sum, button) => sum + button.Rows, 0), ButtonsGroupRows * cardCount);
+  for (let index = 0; index < cardCount; index += 1) {
+    const cardButtons = Buttons.slice(index * 3, index * 3 + 3);
+    assert.equal(cardButtons.reduce((sum, button) => sum + button.Rows, 0), ButtonsGroupRows);
+  }
+}
+
 test('isAllowedProductHttpsUrl accepts only https://babypark.ua/', () => {
   assert.equal(isAllowedProductHttpsUrl('https://babypark.ua/x'), true);
   assert.equal(isAllowedProductHttpsUrl('http://babypark.ua/x'), false);
@@ -23,6 +36,19 @@ test('isAllowedProductHttpsUrl accepts only https://babypark.ua/', () => {
 
 test('escapeViberHtml escapes markup characters', () => {
   assert.equal(escapeViberHtml('a <b> & c'), 'a &lt;b&gt; &amp; c');
+});
+
+test('carousel row geometry matches ButtonsGroupRows per card (1 and 6 cards)', () => {
+  for (const cardCount of [1, 6]) {
+    const payload = buildRichMediaPayloadFromChatwootEvent({
+      content_type: 'cards',
+      content_attributes: {
+        items: Array.from({ length: cardCount }, (_, index) => baseItem({ title: `Item ${index + 1}` })),
+      },
+    });
+    assert.ok(payload);
+    assertCarouselRowGeometry(payload);
+  }
 });
 
 test('valid cards become one rich_media payload with open-url buttons', () => {
@@ -40,6 +66,28 @@ test('valid cards become one rich_media payload with open-url buttons', () => {
     content_attributes: { items: [baseItem({ title: 'a <bad> & c' })] },
   });
   assert.match(escaped.rich_media.Buttons[1].Text, /&lt;bad&gt; &amp; c/);
+});
+
+test('30KB limit applies to full send body envelope', () => {
+  const payload = buildRichMediaPayloadFromChatwootEvent({
+    content_type: 'cards',
+    content_attributes: { items: [baseItem()] },
+  });
+  const smallBody = {
+    receiver: 'v-user',
+    sender: { name: 'BabyPark Test' },
+    alt_text: 'ok',
+    ...payload,
+  };
+  assert.equal(viberRichMediaSendBodyFitsLimit(smallBody), true);
+
+  const hugeBody = {
+    receiver: 'v-user',
+    sender: { name: 'BabyPark Test' },
+    alt_text: 'x'.repeat(40 * 1024),
+    ...payload,
+  };
+  assert.equal(viberRichMediaSendBodyFitsLimit(hugeBody), false);
 });
 
 test('invalid cards fail closed to null', () => {
@@ -64,5 +112,9 @@ test('invalid cards fail closed to null', () => {
   assert.equal(buildRichMediaPayloadFromChatwootEvent({
     content_type: 'cards',
     content_attributes: { items: [baseItem({ media_url: undefined })] },
+  }), null);
+  assert.equal(buildRichMediaPayloadFromChatwootEvent({
+    content_type: 'cards',
+    content_attributes: { items: [baseItem({ actions: [] })] },
   }), null);
 });

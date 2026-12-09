@@ -3,7 +3,10 @@ import { chatwootReady } from './config.mjs';
 import { verifyChatwoot, verifyViber } from './auth.mjs';
 import { readRaw, sendJson } from './http-utils.mjs';
 import { renderViberMessage } from './render.mjs';
-import { buildRichMediaPayloadFromChatwootEvent } from './viber-cards.mjs';
+import {
+  buildRichMediaPayloadFromChatwootEvent,
+  viberRichMediaSendBodyFitsLimit,
+} from './viber-cards.mjs';
 
 export function createGatewayApp({ cfg, db, chatwoot, viber, log }) {
   async function finalizeRecoveryIssue(viberUserId, conversationId) {
@@ -215,7 +218,15 @@ export function createGatewayApp({ cfg, db, chatwoot, viber, log }) {
 
     try {
       const richMediaPayload = buildRichMediaPayloadFromChatwootEvent(event);
-      if (richMediaPayload) {
+      const richSendBody = richMediaPayload
+        ? {
+          receiver: session.viber_user_id,
+          sender: { name: cfg.viberSenderName },
+          alt_text: String(event.content || '').slice(0, 250),
+          ...richMediaPayload,
+        }
+        : null;
+      if (richSendBody && viberRichMediaSendBodyFitsLimit(richSendBody)) {
         await viber.sendRichMedia(
           session.viber_user_id,
           richMediaPayload,
