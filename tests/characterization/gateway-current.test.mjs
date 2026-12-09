@@ -11,6 +11,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const LEGACY = path.join(ROOT, 'legacy/current/index.mjs');
+const REFACTOR_GATEWAY = path.join(ROOT, 'src/gateway/index.mjs');
 const PRELOAD = path.join(ROOT, 'tests/helpers/viber-fetch-stub.mjs');
 
 function gatewayEntry() {
@@ -21,7 +22,8 @@ function gatewayEntry() {
 }
 
 function isRefactorGatewayTarget() {
-  return Boolean(process.env.GATEWAY_TARGET);
+  if (!process.env.GATEWAY_TARGET) return false;
+  return path.resolve(ROOT, process.env.GATEWAY_TARGET) === REFACTOR_GATEWAY;
 }
 
 const VIBER_SECRET = 'test-viber-secret';
@@ -629,6 +631,34 @@ test('valid Chatwoot cards use target-specific Viber delivery', async t => {
   const row = h.db().prepare('SELECT * FROM outgoing_viber WHERE chatwoot_message_id=?').get('8101');
   assert.ok(row);
   h.db().close();
+});
+
+test('oversized rich_media envelope falls back to Viber text on valid cards', async t => {
+  const longUri = `https://babypark.ua/ua/product/${'x'.repeat(38_000)}`;
+  const h = await createHarness();
+  t.after(() => h.stop());
+  const db = h.db();
+  db.prepare(`INSERT INTO sessions(viber_user_id,contact_id,source_id,conversation_id,updated_at)
+              VALUES(?,?,?,?,?)`).run('v-user-cards-oversize', 101, 'src-v1', 201, new Date().toISOString());
+  db.close();
+
+  const result = await postChatwoot(h.base, sampleCardsEvent({
+    id: 8107,
+    content: 'Oversized cards fallback text',
+    content_attributes: {
+      items: [{
+        title: '«Test» — 100 грн',
+        description: 'В наявності',
+        media_url: 'https://babypark.ua/sites/default/files/sample.png',
+        actions: [{ type: 'link', text: 'Переглянути товар', uri: longUri }],
+      }],
+    },
+  }));
+  assert.equal(result.response.status, 200);
+  assert.equal(h.viberRequests.length, 1);
+  assert.equal(h.viberRequests[0].body.type, 'text');
+  assert.equal(h.viberRequests[0].body.text, 'Oversized cards fallback text');
+  assert.equal(h.viberRequests[0].body.rich_media, undefined);
 });
 
 test('invalid Chatwoot cards fall back to Viber text', async t => {

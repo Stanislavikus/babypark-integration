@@ -5,6 +5,7 @@ import { readRaw, sendJson } from './http-utils.mjs';
 import { renderViberMessage } from './render.mjs';
 import {
   buildRichMediaPayloadFromChatwootEvent,
+  buildViberRichMediaSendBody,
   viberRichMediaSendBodyFitsLimit,
 } from './viber-cards.mjs';
 
@@ -219,12 +220,12 @@ export function createGatewayApp({ cfg, db, chatwoot, viber, log }) {
     try {
       const richMediaPayload = buildRichMediaPayloadFromChatwootEvent(event);
       const richSendBody = richMediaPayload
-        ? {
-          receiver: session.viber_user_id,
-          sender: { name: cfg.viberSenderName },
-          alt_text: String(event.content || '').slice(0, 250),
-          ...richMediaPayload,
-        }
+        ? buildViberRichMediaSendBody(
+          session.viber_user_id,
+          cfg.viberSenderName,
+          event.content,
+          richMediaPayload
+        )
         : null;
       if (richSendBody && viberRichMediaSendBodyFitsLimit(richSendBody)) {
         await viber.sendRichMedia(

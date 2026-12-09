@@ -27,6 +27,15 @@ export function viberRichMediaSendBodyFitsLimit(sendBody) {
   return Buffer.byteLength(JSON.stringify(sendBody), 'utf8') <= VIBER_MAX_JSON_BYTES;
 }
 
+export function buildViberRichMediaSendBody(receiver, senderName, altText, richMediaPayload) {
+  return {
+    receiver,
+    sender: { name: senderName },
+    alt_text: String(altText || '').slice(0, 250),
+    ...richMediaPayload,
+  };
+}
+
 function pickLinkAction(item) {
   if (!item || !Array.isArray(item.actions)) return null;
   return item.actions.find(

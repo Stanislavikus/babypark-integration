@@ -1,4 +1,5 @@
 import { fetchJson } from './http-utils.mjs';
+import { buildViberRichMediaSendBody } from './viber-cards.mjs';
 
 export function createViberClient(cfg, db) {
   async function deliverMessage(body, chatwootMessageId, conversationId) {
@@ -43,12 +44,13 @@ export function createViberClient(cfg, db) {
   }
 
   async function sendRichMedia(receiver, richMediaPayload, altText, chatwootMessageId, conversationId) {
-    return deliverMessage({
+    const body = buildViberRichMediaSendBody(
       receiver,
-      sender: { name: cfg.viberSenderName },
-      alt_text: String(altText || '').slice(0, 250),
-      ...richMediaPayload,
-    }, chatwootMessageId, conversationId);
+      cfg.viberSenderName,
+      altText,
+      richMediaPayload
+    );
+    return deliverMessage(body, chatwootMessageId, conversationId);
   }
 
   return { sendText, sendRichMedia };

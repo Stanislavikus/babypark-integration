@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   VIBER_CARD_ROWS,
   buildRichMediaPayloadFromChatwootEvent,
+  buildViberRichMediaSendBody,
   escapeViberHtml,
   isAllowedProductHttpsUrl,
   viberRichMediaSendBodyFitsLimit,
@@ -68,25 +69,38 @@ test('valid cards become one rich_media payload with open-url buttons', () => {
   assert.match(escaped.rich_media.Buttons[1].Text, /&lt;bad&gt; &amp; c/);
 });
 
+test('buildViberRichMediaSendBody is the envelope checked before send', () => {
+  const payload = buildRichMediaPayloadFromChatwootEvent({
+    content_type: 'cards',
+    content_attributes: { items: [baseItem()] },
+  });
+  const body = buildViberRichMediaSendBody('v-user', 'BabyPark Test', 'alt line', payload);
+  assert.deepEqual(body, {
+    receiver: 'v-user',
+    sender: { name: 'BabyPark Test' },
+    alt_text: 'alt line',
+    type: 'rich_media',
+    min_api_version: 7,
+    rich_media: payload.rich_media,
+  });
+});
+
 test('30KB limit applies to full send body envelope', () => {
   const payload = buildRichMediaPayloadFromChatwootEvent({
     content_type: 'cards',
     content_attributes: { items: [baseItem()] },
   });
-  const smallBody = {
-    receiver: 'v-user',
-    sender: { name: 'BabyPark Test' },
-    alt_text: 'ok',
-    ...payload,
-  };
+  const smallBody = buildViberRichMediaSendBody('v-user', 'BabyPark Test', 'ok', payload);
   assert.equal(viberRichMediaSendBodyFitsLimit(smallBody), true);
 
-  const hugeBody = {
-    receiver: 'v-user',
-    sender: { name: 'BabyPark Test' },
-    alt_text: 'x'.repeat(40 * 1024),
-    ...payload,
-  };
+  const longUri = `https://babypark.ua/ua/product/${'x'.repeat(38_000)}`;
+  const oversizedPayload = buildRichMediaPayloadFromChatwootEvent({
+    content_type: 'cards',
+    content_attributes: {
+      items: [baseItem({ actions: [{ type: 'link', text: 'Переглянути товар', uri: longUri }] })],
+    },
+  });
+  const hugeBody = buildViberRichMediaSendBody('v-user', 'BabyPark Test', 'ok', oversizedPayload);
   assert.equal(viberRichMediaSendBodyFitsLimit(hugeBody), false);
 });
 
