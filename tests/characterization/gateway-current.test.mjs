@@ -4,17 +4,21 @@ import crypto from 'node:crypto';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const LEGACY = path.join(ROOT, 'legacy/current/index.mjs');
-const TARGET = process.env.GATEWAY_TARGET
-  ? path.resolve(ROOT, process.env.GATEWAY_TARGET)
-  : LEGACY;
 const PRELOAD = path.join(ROOT, 'tests/helpers/viber-fetch-stub.mjs');
+
+function gatewayEntry() {
+  const entry = process.env.GATEWAY_TARGET
+    ? path.resolve(ROOT, process.env.GATEWAY_TARGET)
+    : LEGACY;
+  return process.platform === 'win32' ? pathToFileURL(entry).href : entry;
+}
 
 const VIBER_SECRET = 'test-viber-secret';
 const CHATWOOT_SECRET = 'test-chatwoot-secret';
@@ -190,7 +194,7 @@ async function createHarness({
   const stdout = [];
   const stderr = [];
 
-  const child = spawn(process.execPath, ['--import', PRELOAD, TARGET], {
+  const child = spawn(process.execPath, ['--import', PRELOAD, gatewayEntry()], {
     cwd: ROOT,
     env: {
       ...process.env,
