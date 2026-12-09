@@ -83,6 +83,42 @@ test('Link B collision parser rejects conflicting mapping identity',()=>{assert.
 test('Link B rejects empty reviewed_source before collision projection',t=>{const f=fixture();t.after(()=>fs.rmSync(f.root,{recursive:true,force:true}));addCollisionProduct(f);f.rewriteCollision(excludeProductYaml.replace('reviewed_source: "review:test"','reviewed_source: ""'));assert.throws(()=>verifyLinkB({spoolPath:f.spool,collisionConfigPath:f.collision,workRoot:f.work}),/reviewed_source must be a non-empty string/);});
 test('Link B globally rejects unselected KIT kind with ordinary product type',t=>{const f=fixture();t.after(()=>fs.rmSync(f.root,{recursive:true,force:true}));const kit=structuredClone(f.product);kit.native_product_id='999';kit.kind='KIT';kit.product_type='product';kit.variants[0].native_variant_id='999|base';f.rewriteRows([f.product,kit]);const report=verifyLinkB({spoolPath:f.spool,collisionConfigPath:f.collision,workRoot:f.work});assert.equal(report.status,'FAIL');assert.ok(report.mismatches.some(row=>row.code==='LINK_B_PRODUCT_KIT_FORBIDDEN'));});
 
+/** Bilingual RU+UK translation sibling for product group 10 (authority RU, UK changed later). */
+const BILINGUAL_UK_CHANGED_UNIX = 1700000020;
+const BILINGUAL_PRODUCT_UPDATED_AT = '2023-11-14T22:13:40.000Z';
+
+function installBilingualUkSource(f) {
+  f.rewriteSource(source => {
+    source.raw.nodes.push({
+      nid: 11,
+      vid: 12,
+      tnid: 10,
+      type: 'product',
+      language: 'uk',
+      title: 'UK',
+      status: 1,
+      changed: BILINGUAL_UK_CHANGED_UNIX,
+    });
+    source.raw.field_status.push({ entity_id: 11, value: 1 });
+    source.raw.bodies.push({ entity_id: 11, summary: '', value: '' });
+    source.raw.aliases.push({ pid: 2, source: 'node/11', alias: 'uk-only', language: 'uk', nid: 11 });
+    source.selection.expanded_selected_node_ids.push('11');
+  });
+}
+
+function writeBilingualUkSpool(f, ukUrl) {
+  f.rewriteProduct(row => {
+    row.localized.ru = {
+      title: 'Коляска',
+      url: 'https://shop.example/ru/catalog/item',
+      short_description: 'Коротко',
+      description: 'Опис',
+    };
+    row.localized.uk = { title: 'UK', url: ukUrl };
+    row.updated_at = BILINGUAL_PRODUCT_UPDATED_AT;
+  });
+}
+
 test('Link B FAIL when canonical RU URL omits /ru/ prefix', t => {
   const f = fixture();
   t.after(() => fs.rmSync(f.root, { recursive: true, force: true }));
@@ -92,21 +128,28 @@ test('Link B FAIL when canonical RU URL omits /ru/ prefix', t => {
   assert.ok(report.mismatches.some(row => row.code === 'LINK_B_PROJECTION_MISMATCH'));
 });
 
+test('Link B PASS for bilingual fixture when UK URL has no /ru/ prefix', t => {
+  const f = fixture();
+  t.after(() => fs.rmSync(f.root, { recursive: true, force: true }));
+  installBilingualUkSource(f);
+  writeBilingualUkSpool(f, 'https://shop.example/uk-only');
+  const report = verifyLinkB({ spoolPath: f.spool, collisionConfigPath: f.collision, workRoot: f.work });
+  assert.equal(report.status, 'PASS', JSON.stringify(report.mismatches));
+  assert.equal(report.mismatch_count, 0);
+});
+
 test('Link B FAIL when canonical UK URL incorrectly includes /ru/', t => {
   const f = fixture();
   t.after(() => fs.rmSync(f.root, { recursive: true, force: true }));
-  f.rewriteSource(source => {
-    source.raw.nodes.push({ nid: 11, vid: 12, tnid: 10, type: 'product', language: 'uk', title: 'UK', status: 1, changed: 1700000020 });
-    source.raw.uc_products.push({ nid: 11, vid: 12, model: 'uk sku', sell_price: '9.00000', list_price: null });
-    source.raw.field_status.push({ entity_id: 11, value: 1 });
-    source.raw.bodies.push({ entity_id: 11, summary: '', value: '' });
-    source.raw.aliases.push({ pid: 2, source: 'node/11', alias: 'uk-only', language: 'uk', nid: 11 });
-    source.selection.expanded_selected_node_ids.push('11');
-  });
-  f.rewriteProduct(row => {
-    row.localized.uk = { title: 'UK', url: 'https://shop.example/ru/uk-only' };
-  });
-  const report = verifyLinkB({ spoolPath: f.spool, collisionConfigPath: f.collision, workRoot: f.work });
+  installBilingualUkSource(f);
+  writeBilingualUkSpool(f, 'https://shop.example/uk-only');
+  let report = verifyLinkB({ spoolPath: f.spool, collisionConfigPath: f.collision, workRoot: f.work });
+  assert.equal(report.status, 'PASS', 'correct bilingual fixture must PASS before URL mutation');
+  writeBilingualUkSpool(f, 'https://shop.example/ru/uk-only');
+  report = verifyLinkB({ spoolPath: f.spool, collisionConfigPath: f.collision, workRoot: f.work });
   assert.equal(report.status, 'FAIL');
-  assert.ok(report.mismatches.some(row => row.code === 'LINK_B_PROJECTION_MISMATCH'));
+  const mismatch = report.mismatches.find(row => row.code === 'LINK_B_PROJECTION_MISMATCH');
+  assert.ok(mismatch);
+  assert.equal(mismatch.actual.localized.uk.url, 'https://shop.example/ru/uk-only');
+  assert.equal(mismatch.expected.localized.uk.url, 'https://shop.example/uk-only');
 });

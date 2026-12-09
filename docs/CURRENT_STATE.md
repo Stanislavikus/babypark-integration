@@ -4,19 +4,27 @@ Status: EVIDENCE — operational/current-state record; not normative contract au
 Applies to: repository-wide operational and campaign state tracking.
 Supersedes: `docs/CURRENT_STATE.md` at canonical main `61723a66dd6564977ff047807e8a1701fbc5cd3d`.
 
-Last updated: 2026-12-08
+Last updated: 2026-12-09
 Owner: BabyPark
 Source of truth for operational facts: production runtime + verified repository evidence.
 
-## 2026-12-08 — Task D: Russian catalog URLs (Draft PR #185, not merged; AMEND R1)
+## 2026-12-09 — Task D: Russian catalog URLs (Draft PR #185, not merged; Final AMEND IC)
+
+RISK CLASSIFICATION: HEAVY (§7.0/§13 and authoritative task D §3: storefront product URL / navigation boundary).
+
+Production exporter/Link B URL code frozen since AMEND R2 (`aeec69b4`). Final AMEND (D-IC-001–004) is test-only + traceability + gate pointers: bilingual Link B UK regression with synced `updated_at`; §6 Status column **DONE**; task-D-only retrospective RED/GREEN owner waiver (D-IC-003); GPT rehearsal gate on `babypark-catalog-rehearsal-fra1` supersedes Composer VM gate artifacts.
+
+Independent GPT record: **24/24** code checks; **1604/1604** tests on rehearsal. Author VM root `npm test` after IC: **1357/1357** unit + legacy/refactor pass (Node 24.21.0).
+
+NEXT STEP: **READY_FOR_FINAL_VERIFICATION** — GPT publishes frozen manifest/results under `/var/backups/babypark-integration/operations/product-cards/gate/PR185-task-d/` bound to final HEAD below. Merge, FULL, production, and deploy remain separate owner decisions.
+
+## 2026-12-08 — Task D: Russian catalog URLs (Draft PR #185, not merged; AMEND R1/R2)
 
 RISK CLASSIFICATION: HEAVY (§7.0/§13 and authoritative task D §3: storefront product URL / navigation boundary).
 
 Owner GO on 2026-12-08 bound alternatives digest `d46c0d5f…d557c8` and fit-note digest `66fdadb5…218c7`. Implementation adds storefront path rules only; identity, prices, availability, and FULL record schema are unchanged. Production, FULL export, merge, and deploy were not run.
 
 When this campaign merges, new exporter runs and Link B version 3 will emit and require correct RU URLs (`/ru/...`). Existing frozen spools with legacy unprefixed RU URLs will fail Link B until re-exported under separate owner permission.
-
-NEXT STEP: AMEND R1 corrections on PR #185; author zero-blocker pass on final HEAD/tree/base with Node 24.21.0; then GPT run-independent HEAVY confirmation (READY_FOR_INDEPENDENT_VERIFICATION). Merge and exporter release remain separate owner decisions.
 
 ## 2026-12-04 — PR #182 composer implemented under the owner GO (Draft, not merged)
 

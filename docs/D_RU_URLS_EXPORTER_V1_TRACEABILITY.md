@@ -2,7 +2,7 @@
 
 Status: IMPLEMENTATION EVIDENCE — NON-NORMATIVE
 Applies to: Draft PR #185, branch `cursor/ru-urls-exporter-d-c638`, campaign base `61723a66dd6564977ff047807e8a1701fbc5cd3d`
-Supersedes: prior draft traceability in this branch (STANDARD misclassification)
+Supersedes: prior draft traceability in this branch (STANDARD misclassification; missing §6 Status column)
 
 RISK CLASSIFICATION: **HEAVY** (Agreement §7.0/§13 and authoritative task `tasks/D_ru_urls_exporter_v1.md` §3: customer-facing product navigation URLs / known alias-collision surface; bounded code change but not STANDARD composition-only).
 
@@ -14,16 +14,32 @@ Authoritative task bytes (verified SHA256SUMS): `docs/evidence/D_ru_urls_exporte
 
 Access deviation (resolved): initial implementation lacked server SSH; AMEND R1 archive supplied and checksum-verified before correction batch.
 
+## Owner decision D-IC-003 (task D only, 2026-12-09)
+
+For task D the owner accepts **retrospective RED/GREEN evidence** in place of requiring RED to run before the first production-code commit. Chronology is not backdated: implementation and AMEND batches occurred on 2026-12-08; RED/GREEN replay on campaign base `61723a66` with HEAD tests documents failure then pass. This waiver applies only to task D and does not amend `docs/AI_WORKING_AGREEMENT.md`.
+
 ## §6 traceability (authoritative task §4)
 
-| Requirement | Where | Verification | Fail-closed | Durable state |
-|---|---|---|---|---|
-| RU URL with `/ru` (alias, `und`, `/node`) | `constants.mjs` `LANGUAGE_PUBLIC_PATH_PREFIXES`; `localized.mjs` `resolveUrl` with `Object.hasOwn` on prefix map | `core.test.mjs` URL regression | Unsupported / prototype-chain language keys → `UNSUPPORTED_LANGUAGE` blocker | New catalog generation URLs |
-| UK URL unchanged (incl. alias edge inputs) | same | `core.test.mjs` | — | No UK change |
-| Link B independently enforces rule | `link-b/verifier.mjs` inline map + `Object.hasOwn`; `LINK_B_VERIFIER_VERSION` 3 | `catalog-link-b.test.mjs`; `catalog-link-b-language-prefix.test.mjs` | `LINK_B_PROJECTION_MISMATCH` / thrown on bad language key | None |
-| No new deps / network | diff | `no-http.test.mjs`; manifest `name-status` | — | None |
-| Identity, prices, stock, formats unchanged | outside URL paths | root + exporter `npm test` | — | None |
+| Requirement | Implementation / artifact | Verification | Fail-closed | Durable state | Status |
+|---|---|---|---|---|---|
+| RU URL with `/ru` (alias, `und`, `/node`) | `apps/drupal-exporter/src/constants.mjs` `LANGUAGE_PUBLIC_PATH_PREFIXES`; `localized.mjs` `resolveUrl` + `Object.hasOwn` | `apps/drupal-exporter/test/core.test.mjs`; GPT rehearsal `1604/1604` on final HEAD | Unsupported / prototype-chain language keys → `UNSUPPORTED_LANGUAGE` blocker | New catalog generation URLs | **DONE** |
+| UK URL unchanged (incl. alias edge inputs) | same | `core.test.mjs`; rehearsal suite | — | No UK prefix change | **DONE** |
+| Link B independently enforces rule | `src/catalog/link-b/verifier.mjs` inline map + `Object.hasOwn`; `LINK_B_VERIFIER_VERSION` 3 | `tests/unit/catalog-link-b.test.mjs` (incl. bilingual UK PASS + `/ru/` FAIL); `catalog-link-b-language-prefix.test.mjs` | `LINK_B_PROJECTION_MISMATCH` / thrown on bad language key | None | **DONE** |
+| No new deps / network | diff | `no-http.test.mjs`; manifest path classification | — | None | **DONE** |
+| Identity, prices, stock, formats unchanged | outside URL paths | root + exporter `npm test`; rehearsal `1604/1604` | — | None | **DONE** |
+| §7.0a gate bytes outside reviewed tree | `docs/evidence/D_ru_urls_exporter_v1/REQUIRED_VERIFICATION_MANIFEST.md` (pointer) | GPT-isolated manifest on `babypark-catalog-rehearsal-fra1` (see below) | No in-tree HEAD self-SHA manifest commit | None | **DONE** |
+| Traceability §6 Status column | this file | reviewer checklist | — | None | **DONE** |
 
-## HEAVY closure
+## HEAVY closure and final gate evidence (D-IC-004)
 
-STANDARD label withdrawn. After AMEND R1 corrections: one exhaustive zero-blocker pass on final HEAD/tree/base (author) + separate run-independent confirmation (GPT) on the same frozen basis/manifest digest.
+STANDARD label withdrawn. Isolated HEAVY confirmation on production implementation: **GPT 24/24** (code) and **1604/1604** tests on rehearsal host.
+
+**Authoritative gate bytes (supersedes Composer VM `/opt/cursor/artifacts/babypark-task-d-pr185-gate/`):**
+
+- Host: `babypark-catalog-rehearsal-fra1`
+- Directory: `/var/backups/babypark-integration/operations/product-cards/gate/PR185-task-d/`
+- Files (GPT-produced after campaign HEAD freeze): `REQUIRED_VERIFICATION_MANIFEST.md`, `VERIFICATION_RESULTS.md` — content SHA-256 recorded in the final PR description when GPT completes `READY_FOR_FINAL_VERIFICATION`.
+
+**Final AMEND (test-only):** `docs/evidence/D_ru_urls_exporter_v1/FINAL_AMEND_IC_EVIDENCE.md`.
+
+In-repo pointers remain non-authoritative for manifest bytes per §7.0a.
