@@ -35,7 +35,11 @@ test('valid cards become one rich_media payload with open-url buttons', () => {
   assert.equal(payload.min_api_version, 7);
   assert.equal(payload.rich_media.Buttons.length, 6);
   assert.ok(payload.rich_media.Buttons.every((btn) => btn.ActionType === 'open-url'));
-  assert.match(payload.rich_media.Buttons[1].Text, /&lt;b&gt;/);
+  const escaped = buildRichMediaPayloadFromChatwootEvent({
+    content_type: 'cards',
+    content_attributes: { items: [baseItem({ title: 'a <bad> & c' })] },
+  });
+  assert.match(escaped.rich_media.Buttons[1].Text, /&lt;bad&gt; &amp; c/);
 });
 
 test('invalid cards fail closed to null', () => {
