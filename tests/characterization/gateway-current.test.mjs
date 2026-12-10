@@ -4,14 +4,27 @@ import crypto from 'node:crypto';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const LEGACY = path.join(ROOT, 'legacy/current/index.mjs');
+const REFACTOR_GATEWAY = path.join(ROOT, 'src/gateway/index.mjs');
 const PRELOAD = path.join(ROOT, 'tests/helpers/viber-fetch-stub.mjs');
+
+function gatewayEntry() {
+  const entry = process.env.GATEWAY_TARGET
+    ? path.resolve(ROOT, process.env.GATEWAY_TARGET)
+    : LEGACY;
+  return process.platform === 'win32' ? pathToFileURL(entry).href : entry;
+}
+
+function isRefactorGatewayTarget() {
+  if (!process.env.GATEWAY_TARGET) return false;
+  return path.resolve(ROOT, process.env.GATEWAY_TARGET) === REFACTOR_GATEWAY;
+}
 
 const VIBER_SECRET = 'test-viber-secret';
 const CHATWOOT_SECRET = 'test-chatwoot-secret';
@@ -187,7 +200,7 @@ async function createHarness({
   const stdout = [];
   const stderr = [];
 
-  const child = spawn(process.execPath, ['--import', PRELOAD, LEGACY], {
+  const child = spawn(process.execPath, ['--import', PRELOAD, gatewayEntry()], {
     cwd: ROOT,
     env: {
       ...process.env,
@@ -574,3 +587,238 @@ test('Viber webhook/service events are ignored and message without token is reje
   assert.equal(h.chatwootRequests.length, 0);
 });
 
+function sampleCardsEvent(overrides = {}) {
+  return {
+    id: 8101,
+    event: 'message_created',
+    message_type: 'outgoing',
+    private: false,
+    inbox: { id: 5 },
+    conversation: { id: 201 },
+    content_type: 'cards',
+    content: 'Fallback cards text',
+    content_attributes: {
+      items: [{
+        title: '«Test» — 100 грн',
+        description: 'В наявності',
+        media_url: 'https://babypark.ua/sites/default/files/sample.png',
+        actions: [{ type: 'link', text: 'Переглянути товар', uri: 'https://babypark.ua/ua/product/test' }],
+      }],
+    },
+    ...overrides,
+  };
+}
+
+test('valid Chatwoot cards use target-specific Viber delivery', async t => {
+  const h = await createHarness();
+  t.after(() => h.stop());
+  const db = h.db();
+  db.prepare(`INSERT INTO sessions(viber_user_id,contact_id,source_id,conversation_id,updated_at)
+              VALUES(?,?,?,?,?)`).run('v-user-cards', 101, 'src-v1', 201, new Date().toISOString());
+  db.close();
+
+  const result = await postChatwoot(h.base, { ...sampleCardsEvent(), id: 8101 });
+  assert.equal(result.response.status, 200);
+  assert.equal(h.viberRequests.length, 1);
+  if (isRefactorGatewayTarget()) {
+    assert.equal(h.viberRequests[0].body.type, 'rich_media');
+    assert.equal(h.viberRequests[0].body.rich_media.Buttons.length, 5);
+  } else {
+    assert.equal(h.viberRequests[0].body.type, 'text');
+    assert.equal(h.viberRequests[0].body.text, 'Fallback cards text');
+  }
+
+  const row = h.db().prepare('SELECT * FROM outgoing_viber WHERE chatwoot_message_id=?').get('8101');
+  assert.ok(row);
+  h.db().close();
+});
+
+test('oversized rich_media envelope falls back to Viber text on valid cards', async t => {
+  const longUri = `https://babypark.ua/ua/product/${'x'.repeat(38_000)}`;
+  const h = await createHarness();
+  t.after(() => h.stop());
+  const db = h.db();
+  db.prepare(`INSERT INTO sessions(viber_user_id,contact_id,source_id,conversation_id,updated_at)
+              VALUES(?,?,?,?,?)`).run('v-user-cards-oversize', 101, 'src-v1', 201, new Date().toISOString());
+  db.close();
+
+  const result = await postChatwoot(h.base, sampleCardsEvent({
+    id: 8107,
+    content: 'Oversized cards fallback text',
+    content_attributes: {
+      items: [{
+        title: '«Test» — 100 грн',
+        description: 'В наявності',
+        media_url: 'https://babypark.ua/sites/default/files/sample.png',
+        actions: [{ type: 'link', text: 'Переглянути товар', uri: longUri }],
+      }],
+    },
+  }));
+  assert.equal(result.response.status, 200);
+  assert.equal(h.viberRequests.length, 1);
+  assert.equal(h.viberRequests[0].body.type, 'text');
+  assert.equal(h.viberRequests[0].body.text, 'Oversized cards fallback text');
+  assert.equal(h.viberRequests[0].body.rich_media, undefined);
+});
+
+test('invalid Chatwoot cards without text fallback are not marked delivered on refactor', async t => {
+  const h = await createHarness();
+  t.after(() => h.stop());
+  const db = h.db();
+  db.prepare(`INSERT INTO sessions(viber_user_id,contact_id,source_id,conversation_id,updated_at)
+              VALUES(?,?,?,?,?)`).run('v-user-cards-no-fb', 101, 'src-v1', 201, new Date().toISOString());
+  db.close();
+
+  const event = sampleCardsEvent({
+    id: 8108,
+    content: '',
+    content_attributes: {
+      items: [{
+        title: 'Bad',
+        media_url: 'https://babypark.ua/a.png',
+        actions: [{ type: 'link', uri: 'https://evil.test/x' }],
+      }],
+    },
+  });
+  const result = await postChatwoot(h.base, event);
+  if (isRefactorGatewayTarget()) {
+    assert.equal(result.response.status, 502);
+    assert.deepEqual(result.data, { ok: false, error: 'viber_send_failed' });
+    assert.equal(h.viberRequests.length, 0);
+    const check = h.db();
+    assert.equal(check.prepare('SELECT COUNT(*) c FROM processed_chatwoot WHERE message_id=?').get('8108').c, 0);
+    assert.equal(check.prepare('SELECT COUNT(*) c FROM outgoing_viber WHERE chatwoot_message_id=?').get('8108').c, 0);
+    check.close();
+  } else {
+    assert.equal(result.response.status, 200);
+    assert.equal(h.viberRequests.length, 0);
+  }
+});
+
+test('invalid Chatwoot cards fall back to Viber text', async t => {
+  const h = await createHarness();
+  t.after(() => h.stop());
+  const db = h.db();
+  db.prepare(`INSERT INTO sessions(viber_user_id,contact_id,source_id,conversation_id,updated_at)
+              VALUES(?,?,?,?,?)`).run('v-user-cards-bad', 101, 'src-v1', 201, new Date().toISOString());
+  db.close();
+
+  const event = sampleCardsEvent({
+    id: 8102,
+    content_attributes: {
+      items: [{
+        title: 'Bad',
+        media_url: 'https://babypark.ua/a.png',
+        actions: [{ type: 'link', uri: 'https://evil.test/x' }],
+      }],
+    },
+  });
+  const result = await postChatwoot(h.base, event);
+  assert.equal(result.response.status, 200);
+  assert.equal(h.viberRequests[0].body.type, 'text');
+  assert.equal(h.viberRequests[0].body.text, 'Fallback cards text');
+});
+
+test('plain outgoing text body is unchanged', async t => {
+  const h = await createHarness();
+  t.after(() => h.stop());
+  const db = h.db();
+  db.prepare(`INSERT INTO sessions(viber_user_id,contact_id,source_id,conversation_id,updated_at)
+              VALUES(?,?,?,?,?)`).run('v-user-plain', 101, 'src-v1', 201, new Date().toISOString());
+  db.close();
+
+  await postChatwoot(h.base, {
+    id: 8103,
+    event: 'message_created',
+    message_type: 'outgoing',
+    private: false,
+    inbox: { id: 5 },
+    conversation: { id: 201 },
+    content_type: 'text',
+    content: 'plain text',
+  });
+  assert.deepEqual(h.viberRequests[0].body, {
+    receiver: 'v-user-plain',
+    min_api_version: 7,
+    sender: { name: 'BabyPark Test' },
+    type: 'text',
+    text: 'plain text',
+  });
+});
+
+test('duplicate Chatwoot cards webhook sends Viber once', async t => {
+  const h = await createHarness();
+  t.after(() => h.stop());
+  const db = h.db();
+  db.prepare(`INSERT INTO sessions(viber_user_id,contact_id,source_id,conversation_id,updated_at)
+              VALUES(?,?,?,?,?)`).run('v-user-cards-dup', 101, 'src-v1', 201, new Date().toISOString());
+  db.close();
+
+  const event = { ...sampleCardsEvent(), id: 8104 };
+  const first = await postChatwoot(h.base, event);
+  const second = await postChatwoot(h.base, event);
+  assert.equal(first.response.status, 200);
+  assert.deepEqual(second.data, { ok: true, duplicate: true });
+  assert.equal(h.viberRequests.length, 1);
+});
+
+test('failed Viber send for cards is retriable without text fallback', async t => {
+  let failOnce = true;
+  const h = await createHarness({
+    viberHook: async (req, res) => {
+      if (req.method === 'POST' && req.url === '/pa/send_message' && failOnce) {
+        failOnce = false;
+        json(res, 200, { status: 5, status_message: 'temporary' });
+        return true;
+      }
+      return false;
+    },
+  });
+  t.after(() => h.stop());
+
+  const db = h.db();
+  db.prepare(`INSERT INTO sessions(viber_user_id,contact_id,source_id,conversation_id,updated_at)
+              VALUES(?,?,?,?,?)`).run('v-user-cards-fail', 101, 'src-v1', 201, new Date().toISOString());
+  db.close();
+
+  const event = { ...sampleCardsEvent(), id: 8105 };
+  const first = await postChatwoot(h.base, event);
+  assert.equal(first.response.status, 502);
+  assert.equal(h.viberRequests.length, 1);
+  const afterFail = h.db();
+  assert.equal(afterFail.prepare('SELECT COUNT(*) c FROM processed_chatwoot WHERE message_id=?').get('8105').c, 0);
+  assert.equal(afterFail.prepare('SELECT COUNT(*) c FROM outgoing_viber WHERE chatwoot_message_id=?').get('8105').c, 0);
+  afterFail.close();
+
+  const second = await postChatwoot(h.base, event);
+  assert.equal(second.response.status, 200);
+  assert.equal(h.viberRequests.length, 2);
+  if (isRefactorGatewayTarget()) {
+    assert.equal(h.viberRequests[0].body.type, 'rich_media');
+    assert.equal(h.viberRequests[1].body.type, 'rich_media');
+  } else {
+    assert.equal(h.viberRequests[0].body.type, 'text');
+    assert.equal(h.viberRequests[1].body.type, 'text');
+  }
+
+  const check = h.db();
+  assert.equal(check.prepare('SELECT COUNT(*) c FROM processed_chatwoot WHERE message_id=?').get('8105').c, 1);
+  check.close();
+});
+
+test('cards outgoing stores Viber message_token like text sends', async t => {
+  const h = await createHarness();
+  t.after(() => h.stop());
+  const db = h.db();
+  db.prepare(`INSERT INTO sessions(viber_user_id,contact_id,source_id,conversation_id,updated_at)
+              VALUES(?,?,?,?,?)`).run('v-user-cards-token', 101, 'src-v1', 201, new Date().toISOString());
+  db.close();
+
+  await postChatwoot(h.base, { ...sampleCardsEvent(), id: 8106 });
+  assert.equal(h.viberRequests[0].body.type, isRefactorGatewayTarget() ? 'rich_media' : 'text');
+  const row = h.db().prepare('SELECT * FROM outgoing_viber WHERE chatwoot_message_id=?').get('8106');
+  assert.equal(row.message_token, 'vb-1');
+  assert.equal(row.conversation_id, 201);
+  assert.equal(row.status, 'sent');
+  h.db().close();
+});
