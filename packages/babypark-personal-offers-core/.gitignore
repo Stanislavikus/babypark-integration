@@ -1,0 +1,5 @@
+/vendor/
+.phpunit.result.cache
+/vendor/.phpunit.result.cache
+/fixtures/migration-oracle/*
+!/fixtures/migration-oracle/README.md
