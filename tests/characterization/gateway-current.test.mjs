@@ -622,7 +622,7 @@ test('valid Chatwoot cards use target-specific Viber delivery', async t => {
   assert.equal(h.viberRequests.length, 1);
   if (isRefactorGatewayTarget()) {
     assert.equal(h.viberRequests[0].body.type, 'rich_media');
-    assert.equal(h.viberRequests[0].body.rich_media.Buttons.length, 3);
+    assert.equal(h.viberRequests[0].body.rich_media.Buttons.length, 5);
   } else {
     assert.equal(h.viberRequests[0].body.type, 'text');
     assert.equal(h.viberRequests[0].body.text, 'Fallback cards text');

@@ -4,10 +4,19 @@ const VIBER_TEXT_MAX = 250;
 
 const PROHIBITED_URL_CHARS = /[@\\\s\x00-\x1F\x7F]/;
 
-export const VIBER_CARD_IMAGE_ROWS = 3;
+export const VIBER_CARD_IMAGE_ROWS = 4;
 export const VIBER_CARD_TEXT_ROWS = 2;
 export const VIBER_CARD_CTA_ROWS = 1;
 export const VIBER_CARD_ROWS = VIBER_CARD_IMAGE_ROWS + VIBER_CARD_TEXT_ROWS + VIBER_CARD_CTA_ROWS;
+export const VIBER_BUTTONS_PER_CARD = 5;
+
+export const VIBER_CTA_SPACER_COLUMNS = 1;
+export const VIBER_CTA_BUTTON_COLUMNS = 4;
+export const VIBER_CTA_BUTTON_BG = '#1F93FF';
+export const VIBER_CTA_FRAME_BORDER_WIDTH = 10;
+export const VIBER_CTA_FRAME_BORDER_COLOR = '#FFFFFF';
+export const VIBER_CTA_FRAME_CORNER_RADIUS = 0;
+export const VIBER_CARD_SPACER_BG = '#FFFFFF';
 
 export function isAllowedProductHttpsUrl(url) {
   if (typeof url !== 'string' || !url.startsWith(BABYPARK_ORIGIN)) return false;
@@ -100,13 +109,63 @@ function cardTitleHtml(card) {
 }
 
 function cardCtaHtml(buttonText) {
-  return `<font color=#8367db>${escapeViberHtml(buttonText)}</font>`;
+  return `<font color=#FFFFFF><b>${escapeViberHtml(buttonText)}</b></font>`;
 }
 
 function cardTextsWithinViberLimit(card) {
   const titleHtml = cardTitleHtml(card);
   const ctaHtml = cardCtaHtml(card.buttonText);
   return titleHtml.length <= VIBER_TEXT_MAX && ctaHtml.length <= VIBER_TEXT_MAX;
+}
+
+function ctaSpacerButton() {
+  return {
+    Columns: VIBER_CTA_SPACER_COLUMNS,
+    Rows: VIBER_CARD_CTA_ROWS,
+    ActionType: 'none',
+    BgColor: VIBER_CARD_SPACER_BG,
+  };
+}
+
+function pushCardButtons(buttons, card) {
+  const titleHtml = cardTitleHtml(card);
+  const ctaHtml = cardCtaHtml(card.buttonText);
+  buttons.push({
+    Columns: 6,
+    Rows: VIBER_CARD_IMAGE_ROWS,
+    ActionType: 'open-url',
+    ActionBody: card.uri,
+    Image: card.media_url,
+    ImageScaleType: 'fit',
+  });
+  buttons.push({
+    Columns: 6,
+    Rows: VIBER_CARD_TEXT_ROWS,
+    Text: titleHtml,
+    ActionType: 'open-url',
+    ActionBody: card.uri,
+    TextSize: 'regular',
+    TextVAlign: 'middle',
+    TextHAlign: 'center',
+  });
+  buttons.push(ctaSpacerButton());
+  buttons.push({
+    Columns: VIBER_CTA_BUTTON_COLUMNS,
+    Rows: VIBER_CARD_CTA_ROWS,
+    ActionType: 'open-url',
+    ActionBody: card.uri,
+    Text: ctaHtml,
+    BgColor: VIBER_CTA_BUTTON_BG,
+    Frame: {
+      BorderWidth: VIBER_CTA_FRAME_BORDER_WIDTH,
+      BorderColor: VIBER_CTA_FRAME_BORDER_COLOR,
+      CornerRadius: VIBER_CTA_FRAME_CORNER_RADIUS,
+    },
+    TextSize: 'regular',
+    TextVAlign: 'middle',
+    TextHAlign: 'center',
+  });
+  buttons.push(ctaSpacerButton());
 }
 
 export function buildRichMediaPayloadFromChatwootEvent(event) {
@@ -117,35 +176,7 @@ export function buildRichMediaPayloadFromChatwootEvent(event) {
   const buttons = [];
   for (const card of cards) {
     if (!cardTextsWithinViberLimit(card)) return null;
-    const titleHtml = cardTitleHtml(card);
-    const ctaHtml = cardCtaHtml(card.buttonText);
-    buttons.push({
-      Columns: 6,
-      Rows: VIBER_CARD_IMAGE_ROWS,
-      ActionType: 'open-url',
-      ActionBody: card.uri,
-      Image: card.media_url,
-    });
-    buttons.push({
-      Columns: 6,
-      Rows: VIBER_CARD_TEXT_ROWS,
-      Text: titleHtml,
-      ActionType: 'open-url',
-      ActionBody: card.uri,
-      TextSize: 'regular',
-      TextVAlign: 'middle',
-      TextHAlign: 'center',
-    });
-    buttons.push({
-      Columns: 6,
-      Rows: VIBER_CARD_CTA_ROWS,
-      ActionType: 'open-url',
-      ActionBody: card.uri,
-      Text: ctaHtml,
-      TextSize: 'regular',
-      TextVAlign: 'middle',
-      TextHAlign: 'center',
-    });
+    pushCardButtons(buttons, card);
   }
 
   return {

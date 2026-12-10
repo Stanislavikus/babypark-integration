@@ -1,7 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  VIBER_CARD_IMAGE_ROWS,
   VIBER_CARD_ROWS,
+  VIBER_BUTTONS_PER_CARD,
+  VIBER_CTA_BUTTON_BG,
+  VIBER_CTA_BUTTON_COLUMNS,
+  VIBER_CTA_FRAME_BORDER_COLOR,
+  VIBER_CTA_FRAME_BORDER_WIDTH,
+  VIBER_CTA_FRAME_CORNER_RADIUS,
+  VIBER_CTA_SPACER_COLUMNS,
   buildRichMediaPayloadFromChatwootEvent,
   buildViberRichMediaSendBody,
   escapeViberHtml,
@@ -17,15 +25,60 @@ const baseItem = (overrides = {}) => ({
   ...overrides,
 });
 
+function sliceCard(Buttons, cardIndex) {
+  const start = cardIndex * VIBER_BUTTONS_PER_CARD;
+  return Buttons.slice(start, start + VIBER_BUTTONS_PER_CARD);
+}
+
+function layoutRowsForCard(cardButtons) {
+  return cardButtons[0].Rows + cardButtons[1].Rows + cardButtons[2].Rows;
+}
+
 function assertCarouselRowGeometry(payload) {
   const { ButtonsGroupRows, Buttons } = payload.rich_media;
   assert.equal(ButtonsGroupRows, VIBER_CARD_ROWS);
-  const cardCount = Buttons.length / 3;
-  assert.equal(Buttons.reduce((sum, button) => sum + button.Rows, 0), ButtonsGroupRows * cardCount);
+  assert.equal(VIBER_CARD_ROWS, 7);
+  assert.equal(VIBER_CARD_IMAGE_ROWS, 4);
+  const cardCount = Buttons.length / VIBER_BUTTONS_PER_CARD;
+  assert.equal(Buttons.length, cardCount * VIBER_BUTTONS_PER_CARD);
   for (let index = 0; index < cardCount; index += 1) {
-    const cardButtons = Buttons.slice(index * 3, index * 3 + 3);
-    assert.equal(cardButtons.reduce((sum, button) => sum + button.Rows, 0), ButtonsGroupRows);
+    const card = sliceCard(Buttons, index);
+    assert.equal(card.length, VIBER_BUTTONS_PER_CARD);
+    assert.equal(layoutRowsForCard(card), VIBER_CARD_ROWS);
+    assert.equal(card[0].Columns, 6);
+    assert.equal(card[0].Rows, VIBER_CARD_IMAGE_ROWS);
+    assert.equal(card[1].Columns, 6);
+    assert.equal(card[1].Rows, 2);
+    assert.equal(card[2].Columns + card[3].Columns + card[4].Columns, 6);
+    assert.equal(card[2].Rows, 1);
+    assert.equal(card[3].Rows, 1);
+    assert.equal(card[4].Rows, 1);
   }
+}
+
+function assertVariantCParams(card) {
+  const [image, title, left, cta, right] = card;
+  assert.equal(image.ImageScaleType, 'fit');
+  assert.equal(image.ActionType, 'open-url');
+  assert.equal(title.ActionType, 'open-url');
+  assert.equal(left.ActionType, 'none');
+  assert.equal(right.ActionType, 'none');
+  assert.equal(left.Columns, VIBER_CTA_SPACER_COLUMNS);
+  assert.equal(cta.Columns, VIBER_CTA_BUTTON_COLUMNS);
+  assert.equal(right.Columns, VIBER_CTA_SPACER_COLUMNS);
+  assert.equal(cta.BgColor, VIBER_CTA_BUTTON_BG);
+  assert.deepEqual(cta.Frame, {
+    BorderWidth: VIBER_CTA_FRAME_BORDER_WIDTH,
+    BorderColor: VIBER_CTA_FRAME_BORDER_COLOR,
+    CornerRadius: VIBER_CTA_FRAME_CORNER_RADIUS,
+  });
+  assert.match(cta.Text, /<b>/);
+  assert.equal(left.ActionBody, undefined);
+  assert.equal(right.ActionBody, undefined);
+  assert.equal(left.Image, undefined);
+  assert.equal(left.Text, undefined);
+  assert.equal(image.ActionBody, title.ActionBody);
+  assert.equal(title.ActionBody, cta.ActionBody);
 }
 
 test('isAllowedProductHttpsUrl accepts only strict https://babypark.ua/ URLs', () => {
@@ -66,10 +119,13 @@ test('carousel row geometry matches ButtonsGroupRows per card (1 and 6 cards)', 
     });
     assert.ok(payload);
     assertCarouselRowGeometry(payload);
+    for (let index = 0; index < cardCount; index += 1) {
+      assertVariantCParams(sliceCard(payload.rich_media.Buttons, index));
+    }
   }
 });
 
-test('valid cards become one rich_media payload with open-url buttons', () => {
+test('valid cards become one rich_media payload with five buttons per card', () => {
   const payload = buildRichMediaPayloadFromChatwootEvent({
     content_type: 'cards',
     content_attributes: { items: [baseItem(), baseItem({ title: 'Другий товар' })] },
@@ -77,8 +133,9 @@ test('valid cards become one rich_media payload with open-url buttons', () => {
   assert.ok(payload);
   assert.equal(payload.type, 'rich_media');
   assert.equal(payload.min_api_version, 7);
-  assert.equal(payload.rich_media.Buttons.length, 6);
-  assert.ok(payload.rich_media.Buttons.every((btn) => btn.ActionType === 'open-url'));
+  assert.equal(payload.rich_media.Buttons.length, 10);
+  const openUrlCount = payload.rich_media.Buttons.filter((btn) => btn.ActionType === 'open-url').length;
+  assert.equal(openUrlCount, 6);
   const textButton = payload.rich_media.Buttons[1];
   assert.equal(textButton.TextSize, 'regular');
   assert.equal(textButton.TextHAlign, 'center');
@@ -122,6 +179,25 @@ test('30KB limit applies to full send body envelope', () => {
   });
   const hugeBody = buildViberRichMediaSendBody('v-user', 'BabyPark Test', 'ok', oversizedPayload);
   assert.equal(viberRichMediaSendBodyFitsLimit(hugeBody), false);
+});
+
+test('six-card near-max text payload stays within 30KB send envelope', () => {
+  const items = Array.from({ length: 6 }, (_, index) => baseItem({
+    title: `«Товар ${index + 1}» — ${'9'.repeat(72)} грн`,
+    description: `В наявності · ${'а'.repeat(48)}`,
+    actions: [{
+      type: 'link',
+      text: 'Переглянути товар',
+      uri: `https://babypark.ua/ua/product/item-${index + 1}`,
+    }],
+  }));
+  const payload = buildRichMediaPayloadFromChatwootEvent({
+    content_type: 'cards',
+    content_attributes: { items },
+  });
+  assert.ok(payload);
+  const body = buildViberRichMediaSendBody('v-user', 'BabyPark Test', 'alt', payload);
+  assert.equal(viberRichMediaSendBodyFitsLimit(body), true);
 });
 
 test('invalid cards fail closed to null', () => {
@@ -221,4 +297,36 @@ test('combined Viber Text over 250 chars fails closed without truncation', () =>
       items: [baseItem({ actions: [{ type: 'link', text: longCta, uri: 'https://babypark.ua/ua/p' }] })],
     },
   }), null);
+});
+
+test('design regression catches forbidden layout mutations', () => {
+  const payload = buildRichMediaPayloadFromChatwootEvent({
+    content_type: 'cards',
+    content_attributes: { items: [baseItem()] },
+  });
+  const card = sliceCard(payload.rich_media.Buttons, 0);
+  const mutated = structuredClone(payload);
+
+  const withoutFit = structuredClone(payload);
+  delete sliceCard(withoutFit.rich_media.Buttons, 0)[0].ImageScaleType;
+  assert.throws(() => assertVariantCParams(sliceCard(withoutFit.rich_media.Buttons, 0)), assert.AssertionError);
+
+  const roundCorners = structuredClone(payload);
+  sliceCard(roundCorners.rich_media.Buttons, 0)[3].Frame.CornerRadius = 10;
+  assert.throws(() => assertVariantCParams(sliceCard(roundCorners.rich_media.Buttons, 0)), assert.AssertionError);
+
+  const thickBorder = structuredClone(payload);
+  sliceCard(thickBorder.rich_media.Buttons, 0)[3].Frame.BorderWidth = 11;
+  assert.throws(() => assertVariantCParams(sliceCard(thickBorder.rich_media.Buttons, 0)), assert.AssertionError);
+
+  const wideCta = structuredClone(payload);
+  sliceCard(wideCta.rich_media.Buttons, 0)[3].Columns = 5;
+  assert.throws(() => assertVariantCParams(sliceCard(wideCta.rich_media.Buttons, 0)), assert.AssertionError);
+
+  const shortImage = structuredClone(payload);
+  sliceCard(shortImage.rich_media.Buttons, 0)[0].Rows = 3;
+  assert.throws(() => assertCarouselRowGeometry(shortImage), assert.AssertionError);
+
+  assertVariantCParams(card);
+  assertCarouselRowGeometry(mutated);
 });
